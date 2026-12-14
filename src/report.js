@@ -18,7 +18,7 @@ function duration(seconds) {
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Headline figures from the same sessions, windows and gaps the tables show. */
-function summary({ sessions, windows, gaps }) {
+function summary({ sessions, windows, gaps, period }) {
   const recorded = windows.reduce((total, window) => total + (Number(window.count) || 0), 0);
   const missing = gaps.reduce((total, gap) => total + gap.missingSeconds, 0);
   const music = sessions.reduce((total, session) => total + session.durationSeconds, 0);
@@ -28,6 +28,8 @@ function summary({ sessions, windows, gaps }) {
     || (session.laeq === best.laeq && session.lamax > best.lamax) ? session : best), undefined);
   const level = (value) => (typeof value === "number" ? value.toFixed(1) : value);
   return [
+    // As written in the data, so each end is in its own offset across a clock change.
+    ...(period ? [["Recording period", `${period.first} to ${period.last} (first and last readings)`]] : []),
     ["Time recorded", duration(recorded)],
     ["Time missing", gaps.length ? `${duration(missing)} in ${plural(gaps.length, "gap")}` : "None"],
     ["Music sessions", sessions.length ? `${sessions.length}, ${duration(music)} in total` : "None detected"],
@@ -39,7 +41,7 @@ function summary({ sessions, windows, gaps }) {
 }
 
 /** Render a self-contained report with escaped text, no external resources and no source path. */
-export function renderReport({ sessions, windows, gaps = [], clockChanges = [], source, calibrated }) {
+export function renderReport({ sessions, windows, gaps = [], clockChanges = [], period, source, calibrated }) {
   const clockNotes = clockChanges.map((change) => `<p class="notice">${escapeHtml(
     `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
     + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
@@ -48,7 +50,7 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
   const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}</tr>`).join("\n");
-  const summaryRows = summary({ sessions, windows, gaps })
+  const summaryRows = summary({ sessions, windows, gaps, period })
     .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
   return `<!DOCTYPE html>

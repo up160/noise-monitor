@@ -35,7 +35,7 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   after it, as when music is already playing when recording starts or resumes after a long
   gap) plus sustained low-frequency energy, held long enough to count, with
   short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
-- **R4 Report.** Write a self-contained HTML report that opens with a summary (time recorded,
+- **R4 Report.** Write a self-contained HTML report that opens with a summary (the recording period from first to last reading, time recorded,
   time missing across gaps, the number and total length of music sessions, how many run after
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any
   session running after 23:00 local time, and listing every recording gap (consecutive

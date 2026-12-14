@@ -34,6 +34,7 @@ if (args.length !== 2) {
     const sessions = detectSessions(readings);
     writeFileSync(output, renderReport({
       sessions, windows, gaps: readingGaps(readings), clockChanges: readingsClock(readings).changes,
+      period: { first: readings[0].timestamp, last: readings.at(-1).timestamp },
       source: basename(input), calibrated: false,
     }));
   } catch (error) {
