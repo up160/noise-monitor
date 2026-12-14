@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -165,6 +165,34 @@ test("CLI writes the same report from a CSV with a byte-order mark", () => {
     execFileSync(process.execPath, [cli, withMark, join(directory, "with.html")]);
     execFileSync(process.execPath, [cli, fixture.pathname, join(directory, "without.html")]);
     assert.equal(readFileSync(join(directory, "with.html"), "utf8"), readFileSync(join(directory, "without.html"), "utf8"));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("UTF-16 and other non-UTF-8 exports are refused with the encoding named and the fix", () => {
+  const csv = `${header}\r\n${first}\r\n`;
+  const asUtf8 = (buffer) => new TextDecoder("utf-8").decode(buffer);
+  const utf16le = Buffer.from(`\uFEFF${csv}`, "utf16le");
+  const utf16be = Buffer.from(csv, "utf16le").swap16();
+  for (const bytes of [utf16le, utf16be, Buffer.from(csv, "utf16le")]) {
+    assert.throws(() => parseReadings(asUtf8(bytes)), /^Error: Line 1: the file is UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"$/);
+  }
+  // Windows-1252 "°" (0xB0) is not valid UTF-8, so it decodes to U+FFFD on line 3.
+  const cp1252 = Buffer.concat([Buffer.from(`${csv}2026-10-23T19:00:01+00:00,35`), Buffer.from([0xb0]), Buffer.from(",43,40\r\n")]);
+  assert.throws(() => parseReadings(asUtf8(cp1252)), /^Error: Line 3: the file is not UTF-8 text \(Excel's plain "CSV" may use another encoding\); save it as "CSV UTF-8"$/);
+  assert.equal(parseReadings(asUtf8(Buffer.from(csv, "latin1"))).length, 1);
+});
+
+test("CLI names the encoding for a UTF-16 file", () => {
+  const directory = mkdtempSync(join(tmpdir(), "noise-monitor-utf16-"));
+  try {
+    const cli = new URL("../src/cli.js", import.meta.url).pathname;
+    const input = join(directory, "readings.csv");
+    writeFileSync(input, Buffer.from(`\uFEFF${header}\n${first}\n`, "utf16le"));
+    const result = spawnSync(process.execPath, [cli, input, join(directory, "report.html")], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
