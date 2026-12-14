@@ -1,6 +1,5 @@
+import { energyAverage, roundLevel } from "./levels.js";
 import { readingsOffset } from "./local-time.js";
-
-const roundLevel = (value) => Math.round(value * 10) / 10;
 
 function lowerBound(values, value) {
   let low = 0;
@@ -72,14 +71,13 @@ export function detectSessions(readings, options = {}) {
       const end = readings[lastMusic].epochSeconds + 1;
       const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
       const maximum = levels.reduce((max, level) => Math.max(max, level), -Infinity);
-      const energy = levels.reduce((sum, level) => sum + 10 ** ((level - maximum) / 10), 0);
       const localStart = start + offsetSeconds;
       const localEnd = end + offsetSeconds;
       // The first night whose exclusive end is after this session's start.
       const day = Math.floor((localStart - nightEnd) / 86400) + 1;
       sessions.push({
         start: format(start), end: format(end), durationSeconds: end - start,
-        laeq: roundLevel(maximum + 10 * Math.log10(energy / levels.length)),
+        laeq: roundLevel(energyAverage(levels)),
         lamax: roundLevel(maximum), lateNight: localEnd > day * 86400 + nightStart,
       });
     }

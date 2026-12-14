@@ -1,6 +1,5 @@
+import { energyAverage, roundLevel } from "./levels.js";
 import { readingsOffset } from "./local-time.js";
-
-const roundLevel = (value) => Math.round(value * 10) / 10;
 
 /** Aggregate ordered, validated readings from parseReadings into local clock windows. */
 export function windowLevels(readings, { windowSeconds = 900 } = {}) {
@@ -26,14 +25,12 @@ export function windowLevels(readings, { windowSeconds = 900 } = {}) {
     levels.sort((a, b) => a - b);
     const count = levels.length;
     const maximum = count ? levels[count - 1] : null;
-    // Subtracting the maximum keeps the energy sum finite for large dB values.
-    const energy = levels.reduce((sum, level) => sum + 10 ** ((level - maximum) / 10), 0);
     windows.push({
       start: format(start),
       end: format(end),
       count,
       complete: count >= windowSeconds * 0.8,
-      laeq: count ? roundLevel(maximum + 10 * Math.log10(energy / count)) : null,
+      laeq: count ? roundLevel(energyAverage(levels)) : null,
       lamax: count ? roundLevel(maximum) : null,
       la90: count ? roundLevel(levels[Math.ceil(count * 0.1) - 1]) : null,
     });
