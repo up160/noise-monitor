@@ -126,11 +126,11 @@ test("CLI writes both fixture sessions, late-night and relative notices, and onl
   }
 });
 
-test("CLI wrong argument counts exit 2 with usage on stderr", () => {
-  for (const args of [[], ["one"], ["one", "two", "three"]]) {
+test("CLI with fewer than two arguments exits 2 with usage on stderr", () => {
+  for (const args of [[], ["one"]]) {
     const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", cwd: root });
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /Usage: node src\/cli\.js <readings\.csv> <out\.html>/);
+    assert.match(result.stderr, /Usage: node src\/cli\.js <readings\.csv>\.\.\. <out\.html>/);
   }
 });
 

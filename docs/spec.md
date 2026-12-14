@@ -26,7 +26,9 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   ignored) with columns `timestamp` (ISO 8601 with
   offset; the offset may change between rows, as at a clock change, and the data's offsets
   are authoritative), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
-  levels, dB). Reject malformed rows with a precise error, and never silently drop data.
+  levels, dB). Reject malformed rows with a precise error, and never silently drop data. A
+  night split across several files is joined in time order; files that overlap in time are
+  an error.
 - **R2 Windowed levels.** For fixed 15-minute windows (consecutive blocks of real time, so a
   repeated or skipped clock hour neither overlaps nor loses seconds), compute `LAeq` (energy average),
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).

@@ -9,6 +9,12 @@ function fileName(path) {
   return String(path).split(/[\\/]/).at(-1);
 }
 
+/** "Source: a.csv", or "Sources: a.csv, b.csv" for a night joined from several files. */
+function sourceLine(source) {
+  const names = [].concat(source).map(fileName);
+  return `${names.length > 1 ? "Sources" : "Source"}: ${names.join(", ")}`;
+}
+
 function duration(seconds) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds % 3600 / 60);
@@ -79,7 +85,7 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
 </head>
 <body><main>
 <h1>Noise monitoring report</h1>
-<p>Source: ${escapeHtml(fileName(source))}</p>
+<p>${escapeHtml(sourceLine(source))}</p>
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>
