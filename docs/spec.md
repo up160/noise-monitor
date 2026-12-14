@@ -24,9 +24,11 @@ This phase is the analysis core only. It works on recorded or synthetic readings
 
 - **R1 Readings.** Load per-second readings from UTF-8 CSV (a leading byte-order mark is
   ignored) with columns `timestamp` (ISO 8601 with
-  offset), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
+  offset; the offset may change between rows, as at a clock change, and the data's offsets
+  are authoritative), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
   levels, dB). Reject malformed rows with a precise error, and never silently drop data.
-- **R2 Windowed levels.** For fixed 15-minute windows, compute `LAeq` (energy average),
+- **R2 Windowed levels.** For fixed 15-minute windows (consecutive blocks of real time, so a
+  repeated or skipped clock hour neither overlaps nor loses seconds), compute `LAeq` (energy average),
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).
 - **R3 Music sessions.** Detect music sessions with deterministic rules: level above the
   background floor (the background before the music or, where there is none, the background
@@ -38,7 +40,9 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any
   session running after 23:00 local time, and listing every recording gap (consecutive
   readings more than a second apart) with its length. It must state that levels are relative unless the
-  readings come from a calibrated microphone.
+  readings come from a calibrated microphone, and state any clock change with the readings
+  either side of it. Every time is shown in the offset in force at that moment, and "after
+  23:00" is judged in that local time.
 
 ## Acceptance Criteria
 
@@ -56,6 +60,8 @@ Defined on each GitHub issue. The issue is authoritative.
 - Readings out of order or duplicated are an error, not something to repair silently.
 - A window with too few readings is marked incomplete rather than given a misleading value.
 - A readings file with a header but no rows is refused, not reported as a night with no music.
+- A recording that crosses a clock change is analysed in real time: the repeated autumn hour
+  gets its own windows, told apart by offset, and the skipped spring hour leaves no gap.
 
 ## Data / Privacy / Security
 

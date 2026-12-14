@@ -1,5 +1,5 @@
 import { energyAverage, roundLevel } from "./levels.js";
-import { readingsOffset } from "./local-time.js";
+import { readingsClock } from "./local-time.js";
 
 function lowerBound(values, value) {
   let low = 0;
@@ -55,7 +55,7 @@ export function detectSessions(readings, options = {}) {
   }
   if (readings.length === 0) return [];
 
-  const { seconds: offsetSeconds, format } = readingsOffset(readings[0].timestamp);
+  const { format, offsetAt } = readingsClock(readings);
   const nightStart = lateNightStartHour * 3600;
   const nightEnd = lateNightEndHour * 3600 + (lateNightEndHour <= lateNightStartHour ? 86400 : 0);
   const keys = ["dba", "band63", "band125"];
@@ -104,8 +104,9 @@ export function detectSessions(readings, options = {}) {
     const end = readings[lastMusic].epochSeconds + 1;
     const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
     const maximum = levels.reduce((max, level) => Math.max(max, level), -Infinity);
-    const localStart = start + offsetSeconds;
-    const localEnd = end + offsetSeconds;
+    // Local times use the offset in force at each instant, so a clock change is honoured.
+    const localStart = start + offsetAt(start).seconds;
+    const localEnd = end + offsetAt(end).seconds;
     // The first night whose exclusive end is after this session's start.
     const day = Math.floor((localStart - nightEnd) / 86400) + 1;
     return {
