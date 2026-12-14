@@ -1,3 +1,5 @@
+import { readingsOffset } from "./local-time.js";
+
 const roundLevel = (value) => Math.round(value * 10) / 10;
 
 /** Aggregate ordered, validated readings from parseReadings into local clock windows. */
@@ -7,14 +9,9 @@ export function windowLevels(readings, { windowSeconds = 900 } = {}) {
   }
   if (readings.length === 0) return [];
 
-  const offset = readings[0].timestamp.match(/Z$|[+-]\d{2}:\d{2}$/)[0];
-  const offsetSeconds = offset === "Z" ? 0
-    : (offset[0] === "-" ? -1 : 1)
-      * (Number(offset.slice(1, 3)) * 3600 + Number(offset.slice(4)) * 60);
+  const { seconds: offsetSeconds, format } = readingsOffset(readings[0].timestamp);
   const align = (seconds) => Math.floor((seconds + offsetSeconds) / windowSeconds)
     * windowSeconds - offsetSeconds;
-  const format = (seconds) => new Date((seconds + offsetSeconds) * 1000)
-    .toISOString().replace(".000Z", offset);
   const lastStart = align(readings.at(-1).epochSeconds);
   const windows = [];
   let index = 0;
