@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -145,4 +145,27 @@ test("readingGaps lists each gap in missing seconds and nothing for consecutive 
     { before: "2026-10-23T19:00:00+00:00", after: "2026-10-23T19:01:01+00:00", missingSeconds: 60 },
   ]);
   assert.deepEqual(readingGaps([]), []);
+});
+
+test("a leading byte-order mark, as Excel writes, is ignored; one anywhere else is an error", () => {
+  const csv = `${header}\r\n${first}\r\n${row("2026-10-23T19:00:01+00:00")}\r\n`;
+  assert.deepEqual(parseReadings(`\uFEFF${csv}`), parseReadings(csv));
+  assert.deepEqual(parseReadings(`\uFEFF${header}\n`), []);
+  assert.throws(() => parseReadings(`\uFEFF\uFEFF${csv}`), /^Error: Line 1: header/);
+  assert.throws(() => parseReadings(`${header}\n\uFEFF${first}`), /^Error: Line 2: timestamp/);
+  assert.throws(() => parseReadings(` ${csv}`), /^Error: Line 1: header/);
+});
+
+test("CLI writes the same report from a CSV with a byte-order mark", () => {
+  const directory = mkdtempSync(join(tmpdir(), "noise-monitor-bom-"));
+  try {
+    const cli = new URL("../src/cli.js", import.meta.url).pathname;
+    const withMark = join(directory, "evening.csv");
+    writeFileSync(withMark, `\uFEFF${readFileSync(fixture, "utf8")}`);
+    execFileSync(process.execPath, [cli, withMark, join(directory, "with.html")]);
+    execFileSync(process.execPath, [cli, fixture.pathname, join(directory, "without.html")]);
+    assert.equal(readFileSync(join(directory, "with.html"), "utf8"), readFileSync(join(directory, "without.html"), "utf8"));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
