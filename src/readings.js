@@ -37,6 +37,14 @@ function parseTimestamp(timestamp, line) {
 export function parseReadings(csvText) {
   // Excel's "CSV UTF-8" export starts with a byte-order mark; it is not part of the header.
   const lines = csvText.replace(/^\uFEFF/, "").split(/\r?\n/);
+  // Other Excel encodings decoded as UTF-8 leave NULs (UTF-16) or U+FFFD (invalid bytes).
+  const encodingLine = (character) => lines.findIndex((text) => text.includes(character)) + 1;
+  if (encodingLine("\u0000")) {
+    fail(encodingLine("\u0000"), 'the file is UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"');
+  }
+  if (encodingLine("\uFFFD")) {
+    fail(encodingLine("\uFFFD"), 'the file is not UTF-8 text (Excel\'s plain "CSV" may use another encoding); save it as "CSV UTF-8"');
+  }
   if (lines[0] !== HEADER) fail(1, `header must be exactly ${HEADER}`);
   // A final newline terminates the last row; other empty rows are malformed.
   if (lines.at(-1) === "") lines.pop();
