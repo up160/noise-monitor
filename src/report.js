@@ -39,7 +39,11 @@ function summary({ sessions, windows, gaps }) {
 }
 
 /** Render a self-contained report with escaped text, no external resources and no source path. */
-export function renderReport({ sessions, windows, gaps = [], source, calibrated }) {
+export function renderReport({ sessions, windows, gaps = [], clockChanges = [], source, calibrated }) {
+  const clockNotes = clockChanges.map((change) => `<p class="notice">${escapeHtml(
+    `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
+    + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
+  )}</p>\n`).join("");
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
@@ -77,7 +81,7 @@ export function renderReport({ sessions, windows, gaps = [], source, calibrated 
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>
-<h2>Summary</h2>
+${clockNotes}<h2>Summary</h2>
 <dl class="summary">
 ${summaryRows}
 </dl>

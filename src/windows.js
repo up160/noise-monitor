@@ -1,5 +1,5 @@
 import { energyAverage, roundLevel } from "./levels.js";
-import { readingsOffset } from "./local-time.js";
+import { readingsClock, readingsOffset } from "./local-time.js";
 
 /** Aggregate ordered, validated readings from parseReadings into local clock windows. */
 export function windowLevels(readings, { windowSeconds = 900 } = {}) {
@@ -8,7 +8,11 @@ export function windowLevels(readings, { windowSeconds = 900 } = {}) {
   }
   if (readings.length === 0) return [];
 
-  const { seconds: offsetSeconds, format } = readingsOffset(readings[0].timestamp);
+  // Windows are consecutive blocks of real time on the first reading's clock, so a repeated or
+  // skipped hour neither overlaps nor loses seconds. Each boundary is labelled in the offset in
+  // force at that instant; UK clock changes are whole hours, so boundaries stay on quarter-hours.
+  const { seconds: offsetSeconds } = readingsOffset(readings[0].timestamp);
+  const { format } = readingsClock(readings);
   const align = (seconds) => Math.floor((seconds + offsetSeconds) / windowSeconds)
     * windowSeconds - offsetSeconds;
   const lastStart = align(readings.at(-1).epochSeconds);

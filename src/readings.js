@@ -30,7 +30,7 @@ function parseTimestamp(timestamp, line) {
   date.setUTCFullYear(y, m - 1, d);
   date.setUTCHours(Number(hour), Number(minute), Number(second), 0);
   const epochSeconds = date.getTime() / 1000 + Number(fraction ?? 0) - offsetMinutes * 60;
-  return { epochSeconds, offsetMinutes };
+  return { epochSeconds };
 }
 
 /** Load validated CSV readings, preserving timestamp text, row order and gaps. */
@@ -49,17 +49,13 @@ export function parseReadings(csvText) {
   // A final newline terminates the last row; other empty rows are malformed.
   if (lines.at(-1) === "") lines.pop();
   const readings = [];
-  let fileOffset;
   for (let index = 1; index < lines.length; index += 1) {
     const line = index + 1;
     const fields = lines[index].split(",");
     if (fields.length !== 4) fail(line, "expected four CSV fields");
     const [timestamp, ...levels] = fields;
-    const { epochSeconds, offsetMinutes } = parseTimestamp(timestamp, line);
-    if (fileOffset !== undefined && offsetMinutes !== fileOffset) {
-      fail(line, "timestamp offset differs from earlier rows");
-    }
-    fileOffset = offsetMinutes;
+    // The offset may change between rows (a clock change); epochSeconds keeps the order honest.
+    const { epochSeconds } = parseTimestamp(timestamp, line);
     const values = levels.map((value, i) => {
       if (!NUMBER.test(value) || !Number.isFinite(Number(value))) {
         fail(line, `${["dba", "band63", "band125"][i]} must be a finite number`);

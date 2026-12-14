@@ -9,6 +9,6 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "fixtures": "node test/fixtures/generate-evening.js"
+    "fixtures": "node test/fixtures/generate-evening.js && node test/fixtures/generate-clock-changes.js"
   }
 }
