@@ -1,3 +1,5 @@
+import { readingsOffset } from "./local-time.js";
+
 const roundLevel = (value) => Math.round(value * 10) / 10;
 
 function lowerBound(values, value) {
@@ -54,12 +56,7 @@ export function detectSessions(readings, options = {}) {
   }
   if (readings.length === 0) return [];
 
-  const offset = readings[0].timestamp.match(/Z$|[+-]\d{2}:\d{2}$/)[0];
-  const offsetSeconds = offset === "Z" ? 0
-    : (offset[0] === "-" ? -1 : 1)
-      * (Number(offset.slice(1, 3)) * 3600 + Number(offset.slice(4)) * 60);
-  const format = (seconds) => new Date((seconds + offsetSeconds) * 1000)
-    .toISOString().replace(/(?:\.000)?Z$/, offset);
+  const { seconds: offsetSeconds, format } = readingsOffset(readings[0].timestamp);
   const nightStart = lateNightStartHour * 3600;
   const nightEnd = lateNightEndHour * 3600 + (lateNightEndHour <= lateNightStartHour ? 86400 : 0);
   const keys = ["dba", "band63", "band125"];
