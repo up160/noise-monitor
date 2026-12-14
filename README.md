@@ -35,7 +35,7 @@ Exit codes:
 | Code | Meaning |
 | --- | --- |
 | 0 | Report written. |
-| 1 | The readings could not be read or are malformed, or the report could not be written. The reason (for a malformed row, `Line N: …`) is on stderr and no report is written. |
+| 1 | The readings could not be read, are malformed or contain no rows, or the report could not be written. The reason (for a malformed row, `Line N: …`) is on stderr and no report is written. |
 | 2 | Usage error: not exactly two arguments, or the output would overwrite the input. |
 
 Write real output under `reports/`: the folder is git-ignored, so real readings and reports

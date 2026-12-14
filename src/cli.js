@@ -27,6 +27,8 @@ if (args.length !== 2) {
   try {
     const [input, output] = args;
     const readings = parseReadings(readFileSync(input, "utf8"));
+    // An empty report would read as a quiet night, so a file without readings gets none.
+    if (readings.length === 0) throw new Error("No readings: the file has a header but no rows");
     const windows = windowLevels(readings);
     const sessions = detectSessions(readings);
     writeFileSync(output, renderReport({ sessions, windows, gaps: readingGaps(readings), source: basename(input), calibrated: false }));

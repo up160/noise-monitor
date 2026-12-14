@@ -220,3 +220,24 @@ test("README documents the CLI usage line and exit codes it actually uses", () =
   for (const code of [0, 1, 2]) assert.match(readme, new RegExp(`^\\| ${code} \\| `, "m"));
   assert.match(readFileSync(new URL("../.gitignore", import.meta.url), "utf8"), /^reports\/$/m);
 });
+
+test("CLI refuses a header-only file with exit 1 and writes no report", () => {
+  const directory = mkdtempSync(join(tmpdir(), "noise-monitor-no-readings-"));
+  try {
+    const input = join(directory, "empty.csv");
+    const output = join(directory, "report.html");
+    const existing = join(directory, "existing.html");
+    for (const content of ["timestamp,dba,band63,band125\n", "timestamp,dba,band63,band125"]) {
+      writeFileSync(input, content);
+      const result = spawnSync(process.execPath, [cli, input, output], { encoding: "utf8", cwd: root });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^No readings: the file has a header but no rows/);
+      assert.ok(!existsSync(output));
+      writeFileSync(existing, "keep me");
+      assert.equal(spawnSync(process.execPath, [cli, input, existing], { encoding: "utf8", cwd: root }).status, 1);
+      assert.equal(readFileSync(existing, "utf8"), "keep me");
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
