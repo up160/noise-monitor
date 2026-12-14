@@ -29,7 +29,9 @@ This phase is the analysis core only. It works on recorded or synthetic readings
 - **R2 Windowed levels.** For fixed 15-minute windows, compute `LAeq` (energy average),
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).
 - **R3 Music sessions.** Detect music sessions with deterministic rules: level above the
-  background floor plus sustained low-frequency energy, held long enough to count, with
+  background floor (the background before the music or, where there is none, the background
+  after it, as when music is already playing when recording starts or resumes after a long
+  gap) plus sustained low-frequency energy, held long enough to count, with
   short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
 - **R4 Report.** Write a self-contained HTML report that opens with a summary (time recorded,
   time missing across gaps, the number and total length of music sessions, how many run after
