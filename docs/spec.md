@@ -31,7 +31,9 @@ This phase is the analysis core only. It works on recorded or synthetic readings
 - **R3 Music sessions.** Detect music sessions with deterministic rules: level above the
   background floor plus sustained low-frequency energy, held long enough to count, with
   short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
-- **R4 Report.** Write a self-contained HTML report listing the sessions, flagging any
+- **R4 Report.** Write a self-contained HTML report that opens with a summary (time recorded,
+  time missing across gaps, the number and total length of music sessions, how many run after
+  23:00, and the loudest session by LAeq), then lists the sessions, flagging any
   session running after 23:00 local time, and listing every recording gap (consecutive
   readings more than a second apart) with its length. It must state that levels are relative unless the
   readings come from a calibrated microphone.
