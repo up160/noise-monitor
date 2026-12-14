@@ -44,6 +44,19 @@ test("every interpolated table value is escaped, including timestamp, number and
   assert.equal((html.match(/&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;\/b&gt;/g) ?? []).length, 11);
 });
 
+test("recording gaps are listed with escaped values, or stated as absent", () => {
+  assert.match(render(), /No recording gaps\./);
+  const gap = { before: "2026-10-23T21:02:29+00:00", after: "2026-10-23T21:07:30+00:00", missingSeconds: 300 };
+  const html = render({ gaps: [gap] });
+  assert.doesNotMatch(html, /No recording gaps/);
+  assert.equal((html.match(/<table>/g) ?? []).length, 3);
+  assert.match(html, /<td>2026-10-23T21:02:29\+00:00<\/td><td>2026-10-23T21:07:30\+00:00<\/td><td>5 min 0 s<\/td>/);
+  const hostile = '<b title="x">&\'</b>';
+  const escaped = render({ gaps: [{ before: hostile, after: hostile, missingSeconds: 1 }] });
+  assert.ok(!escaped.includes(hostile));
+  assert.doesNotMatch(escaped, /<script|<link|<img|src\s*=|href\s*=|url\(/i);
+});
+
 test("relative-level notice is shown unless calibrated is strictly true", () => {
   for (const calibrated of [undefined, false, null, "true", 1]) {
     const html = render({ calibrated });
@@ -90,6 +103,9 @@ test("CLI writes both fixture sessions, late-night and relative notices, and onl
     assert.equal((sessionTable.match(/Late night/g) ?? []).length, 1);
     assert.match(html, /Levels are relative/);
     assert.match(html, /Source: evening\.csv/);
+    const gapSection = html.slice(html.indexOf("<h2>Recording gaps</h2>"), html.indexOf("<h2>15-minute windows</h2>"));
+    assert.equal((gapSection.match(/<tr><td>/g) ?? []).length, 1);
+    assert.match(gapSection, /<td>5 min 0 s<\/td>/);
     assert.ok(!html.includes(dirname(input)));
     assert.doesNotMatch(html, /<script|<link|<img|src\s*=|href\s*=|url\(/i);
   } finally {
