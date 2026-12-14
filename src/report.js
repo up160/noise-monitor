@@ -4,13 +4,18 @@ function escapeHtml(value) {
   })[character]);
 }
 
+/** Keep only the file name, so a caller's full path never reaches a report shared with others. */
+function fileName(path) {
+  return String(path).split(/[\\/]/).at(-1);
+}
+
 function duration(seconds) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds % 3600 / 60);
   return `${hours ? `${hours} h ` : ""}${minutes} min ${seconds % 60} s`;
 }
 
-/** Render a self-contained report with escaped text and no external resources. */
+/** Render a self-contained report with escaped text, no external resources and no source path. */
 export function renderReport({ sessions, windows, gaps = [], source, calibrated }) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
@@ -39,7 +44,7 @@ export function renderReport({ sessions, windows, gaps = [], source, calibrated 
 </head>
 <body><main>
 <h1>Noise monitoring report</h1>
-<p>Source: ${escapeHtml(source)}</p>
+<p>Source: ${escapeHtml(fileName(source))}</p>
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>

@@ -20,7 +20,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 
 test("report is a complete self-contained document and escapes hostile source text", () => {
-  const source = '<script>alert("x")</script> & \'quoted\'';
+  // No path separators: renderReport keeps only the text after the last one.
+  const source = '<script>alert("x")<script> & \'quoted\'';
   const html = render({ source });
   assert.match(html, /^<!DOCTYPE html>/);
   assert.match(html, /<html lang="en-GB">/);
@@ -28,7 +29,7 @@ test("report is a complete self-contained document and escapes hostile source te
   assert.match(html, /<meta name="viewport"/);
   assert.equal((html.match(/<style>/g) ?? []).length, 1);
   assert.doesNotMatch(html, /<script|<link|<img|src\s*=|href\s*=|url\(/i);
-  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;quoted&#39;"));
+  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;script&gt; &amp; &#39;quoted&#39;"));
   assert.ok(!html.includes(source));
   assert.equal((html.match(/<table>/g) ?? []).length, 2);
 });
@@ -36,12 +37,23 @@ test("report is a complete self-contained document and escapes hostile source te
 test("every interpolated table value is escaped, including timestamp, number and level fields", () => {
   const hostile = '<b title="x">&\'</b>';
   const html = render({
-    source: hostile,
     sessions: [{ ...session, start: hostile, end: hostile, laeq: hostile, lamax: hostile }],
     windows: [{ ...window, start: hostile, end: hostile, count: hostile, laeq: hostile, lamax: hostile, la90: hostile }],
   });
   assert.ok(!html.includes(hostile));
-  assert.equal((html.match(/&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;\/b&gt;/g) ?? []).length, 11);
+  assert.equal((html.match(/&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;\/b&gt;/g) ?? []).length, 10);
+});
+
+test("source shows only the file name, whatever path a caller passes", () => {
+  for (const source of [
+    "evening.csv", "/Users/someone/noise/evening.csv", "reports/2026/evening.csv",
+    "C:\\Users\\someone\\noise\\evening.csv", "../evening.csv",
+  ]) {
+    const html = render({ source });
+    assert.match(html, /<p>Source: evening\.csv<\/p>/, source);
+    assert.doesNotMatch(html, /someone|reports\/2026|\.\.\//, source);
+  }
+  assert.match(render({ source: "/tmp/<b>&.csv" }), /<p>Source: &lt;b&gt;&amp;\.csv<\/p>/);
 });
 
 test("recording gaps are listed with escaped values, or stated as absent", () => {
