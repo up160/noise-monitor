@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseReadings, readingGaps } from "../src/readings.js";
 import { renderReport } from "../src/report.js";
@@ -68,4 +72,26 @@ test("summary values are escaped and the report stays self-contained", () => {
   assert.ok(!summary.includes(hostile));
   assert.ok(summary.includes("starting &lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;/b&gt;"));
   assert.doesNotMatch(html, /<script|<link|<img|src\s*=|href\s*=|url\(/i);
+});
+
+test("the recording period shows the first and last readings as written, or no row without one", () => {
+  const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+  const directory = mkdtempSync(join(tmpdir(), "noise-monitor-period-"));
+  try {
+    for (const [name, value] of [
+      ["evening.csv", "2026-10-23T19:00:00+00:00 to 2026-10-24T00:59:59+00:00 (first and last readings)"],
+      ["autumn-back.csv", "2026-10-25T00:30:00+01:00 to 2026-10-25T01:59:59+00:00 (first and last readings)"],
+    ]) {
+      const output = join(directory, `${name}.html`);
+      const result = spawnSync(process.execPath, [cli, fileURLToPath(new URL(`fixtures/${name}`, import.meta.url)), output], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      const rows = Object.entries(summaryOf(readFileSync(output, "utf8")));
+      assert.deepEqual(rows[0], ["Recording period", value], name);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  assert.ok(!("Recording period" in summaryOf(renderReport({ sessions: [], windows: [], source: "x.csv" }))));
+  const hostile = renderReport({ sessions: [], windows: [], source: "x.csv", period: { first: "<b>", last: "&'" } });
+  assert.equal(summaryOf(hostile)["Recording period"], "&lt;b&gt; to &amp;&#39; (first and last readings)");
 });
