@@ -200,3 +200,11 @@ test("CLI read, parse and write failures exit 1 with their reason on stderr", ()
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("README documents the CLI usage line and exit codes it actually uses", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const usage = spawnSync(process.execPath, [cli], { encoding: "utf8", cwd: root }).stderr.trim();
+  assert.ok(readme.includes(usage.replace(/^Usage: /, "")), usage);
+  for (const code of [0, 1, 2]) assert.match(readme, new RegExp(`^\\| ${code} \\| `, "m"));
+  assert.match(readFileSync(new URL("../.gitignore", import.meta.url), "utf8"), /^reports\/$/m);
+});
