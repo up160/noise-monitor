@@ -34,6 +34,7 @@ test("report is a complete self-contained document and escapes hostile source te
   assert.equal((html.match(/<table>/g) ?? []).length, 2);
 });
 
+// 10 table cells, plus the loudest session's LAeq, LAmax and start in the summary.
 test("every interpolated table value is escaped, including timestamp, number and level fields", () => {
   const hostile = '<b title="x">&\'</b>';
   const html = render({
@@ -41,7 +42,7 @@ test("every interpolated table value is escaped, including timestamp, number and
     windows: [{ ...window, start: hostile, end: hostile, count: hostile, laeq: hostile, lamax: hostile, la90: hostile }],
   });
   assert.ok(!html.includes(hostile));
-  assert.equal((html.match(/&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;\/b&gt;/g) ?? []).length, 10);
+  assert.equal((html.match(/&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;\/b&gt;/g) ?? []).length, 13);
 });
 
 test("source shows only the file name, whatever path a caller passes", () => {

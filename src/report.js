@@ -15,12 +15,37 @@ function duration(seconds) {
   return `${hours ? `${hours} h ` : ""}${minutes} min ${seconds % 60} s`;
 }
 
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Headline figures from the same sessions, windows and gaps the tables show. */
+function summary({ sessions, windows, gaps }) {
+  const recorded = windows.reduce((total, window) => total + (Number(window.count) || 0), 0);
+  const missing = gaps.reduce((total, gap) => total + gap.missingSeconds, 0);
+  const music = sessions.reduce((total, session) => total + session.durationSeconds, 0);
+  const late = sessions.filter((session) => session.lateNight).length;
+  // Loudest by energy average; ties go to the higher LAmax, then the earlier session.
+  const loudest = sessions.reduce((best, session) => (!best || session.laeq > best.laeq
+    || (session.laeq === best.laeq && session.lamax > best.lamax) ? session : best), undefined);
+  const level = (value) => (typeof value === "number" ? value.toFixed(1) : value);
+  return [
+    ["Time recorded", duration(recorded)],
+    ["Time missing", gaps.length ? `${duration(missing)} in ${plural(gaps.length, "gap")}` : "None"],
+    ["Music sessions", sessions.length ? `${sessions.length}, ${duration(music)} in total` : "None detected"],
+    ["Running after 23:00", sessions.length ? plural(late, "session") : "—"],
+    ["Loudest session", loudest
+      ? `LAeq ${level(loudest.laeq)} dB(A), LAmax ${level(loudest.lamax)} dB(A), starting ${loudest.start}`
+      : "—"],
+  ];
+}
+
 /** Render a self-contained report with escaped text, no external resources and no source path. */
 export function renderReport({ sessions, windows, gaps = [], source, calibrated }) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
   const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}</tr>`).join("\n");
+  const summaryRows = summary({ sessions, windows, gaps })
+    .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -38,6 +63,10 @@ export function renderReport({ sessions, windows, gaps = [], source, calibrated 
   caption { text-align: left; font-weight: bold; margin-bottom: .5rem; }
   th, td { padding: .6rem; border: 1px solid #ccc; text-align: left; }
   th { background: #f3f3f3; }
+  .summary { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.5rem; margin: 1rem 0 2rem; }
+  .summary dt { font-weight: bold; }
+  .summary dd { margin: 0; overflow-wrap: break-word; }
+  @media (max-width: 40rem) { .summary { grid-template-columns: 1fr; gap: 0; } .summary dd { margin-bottom: .6rem; } }
   .badge { display: inline-block; background: #E69F00; color: #222; padding: .15rem .5rem; border-radius: .25rem; white-space: nowrap; }
   @media print { body { margin: 0; font-size: 10pt; } .table-wrap { overflow: visible; } tr { break-inside: avoid; } }
 </style>
@@ -48,6 +77,10 @@ export function renderReport({ sessions, windows, gaps = [], source, calibrated 
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>
+<h2>Summary</h2>
+<dl class="summary">
+${summaryRows}
+</dl>
 <h2>Music sessions</h2>
 ${sessions.length ? "" : "<p>No music sessions detected.</p>"}
 <div class="table-wrap"><table>
