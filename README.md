@@ -25,7 +25,8 @@ mkdir -p reports
 node src/cli.js test/fixtures/evening.csv reports/evening.html
 ```
 
-The readings file is a CSV with the header `timestamp,dba,band63,band125`, one row per
+The readings file is a UTF-8 CSV (Excel's "CSV UTF-8" export is fine) with the header
+`timestamp,dba,band63,band125`, one row per
 second, timestamps in ISO 8601 with an explicit offset (see R1 in `docs/spec.md`). The report
 is a single self-contained HTML file: music sessions, recording gaps and 15-minute windows.
 It shows only the readings' file name, never their path.

@@ -22,7 +22,8 @@ exported report as supporting evidence.
 
 This phase is the analysis core only. It works on recorded or synthetic readings.
 
-- **R1 Readings.** Load per-second readings from CSV with columns `timestamp` (ISO 8601 with
+- **R1 Readings.** Load per-second readings from UTF-8 CSV (a leading byte-order mark is
+  ignored) with columns `timestamp` (ISO 8601 with
   offset), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
   levels, dB). Reject malformed rows with a precise error, and never silently drop data.
 - **R2 Windowed levels.** For fixed 15-minute windows, compute `LAeq` (energy average),

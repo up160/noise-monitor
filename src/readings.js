@@ -35,7 +35,8 @@ function parseTimestamp(timestamp, line) {
 
 /** Load validated CSV readings, preserving timestamp text, row order and gaps. */
 export function parseReadings(csvText) {
-  const lines = csvText.split(/\r?\n/);
+  // Excel's "CSV UTF-8" export starts with a byte-order mark; it is not part of the header.
+  const lines = csvText.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines[0] !== HEADER) fail(1, `header must be exactly ${HEADER}`);
   // A final newline terminates the last row; other empty rows are malformed.
   if (lines.at(-1) === "") lines.pop();
