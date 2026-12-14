@@ -92,7 +92,7 @@ test("the report states each clock change, escaped, and says nothing when there 
     sessions: detectSessions(readings), windows: windowLevels(readings), gaps: readingGaps(readings),
     clockChanges: readingsClock(readings).changes, source: "autumn-back.csv", calibrated: false,
   });
-  assert.ok(html.includes('<p class="notice">Clocks changed from +01:00 to +00:00: the last reading at +01:00 was 2026-10-25T01:59:59+01:00 and the first at +00:00 was 2026-10-25T01:00:00+00:00. Times are shown in the offset in force at each moment.</p>'));
+  assert.ok(html.includes('<p class="notice">Clocks changed from +01:00 to +00:00: the last reading at +01:00 was <span class="time">2026-10-25T01:59:59+01:00</span> and the first at +00:00 was <span class="time">2026-10-25T01:00:00+00:00</span>. Times are shown in the offset in force at each moment.</p>'));
   assert.ok(html.indexOf("Clocks changed") < html.indexOf("<h2>Summary</h2>"));
   assert.doesNotMatch(renderReport({ sessions: [], windows: [], source: "x.csv" }), /Clocks changed/);
   const hostile = renderReport({ sessions: [], windows: [], source: "x.csv", clockChanges: [{ from: "<b>", to: "&", lastBefore: "'", firstAfter: '"' }] });

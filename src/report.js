@@ -4,6 +4,13 @@ function escapeHtml(value) {
   })[character]);
 }
 
+const TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
+
+/** Escape prose, keeping each ISO timestamp on one line without changing its text. */
+function prose(value) {
+  return escapeHtml(value).replace(TIMESTAMP, '<span class="time">$&</span>');
+}
+
 /** Keep only the file name, so a caller's full path never reaches a report shared with others. */
 function fileName(path) {
   return String(path).split(/[\\/]/).at(-1);
@@ -42,7 +49,7 @@ function summary({ sessions, windows, gaps, period }) {
 
 /** Render a self-contained report with escaped text, no external resources and no source path. */
 export function renderReport({ sessions, windows, gaps = [], clockChanges = [], period, source, calibrated }) {
-  const clockNotes = clockChanges.map((change) => `<p class="notice">${escapeHtml(
+  const clockNotes = clockChanges.map((change) => `<p class="notice">${prose(
     `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
     + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
   )}</p>\n`).join("");
@@ -51,7 +58,7 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
   const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}</tr>`).join("\n");
   const summaryRows = summary({ sessions, windows, gaps, period })
-    .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join("\n");
+    .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${prose(value)}</dd>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -69,6 +76,9 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
   caption { text-align: left; font-weight: bold; margin-bottom: .5rem; }
   th, td { padding: .6rem; border: 1px solid #ccc; text-align: left; }
   th { background: #f3f3f3; }
+  /* Timestamps break at their hyphens otherwise; tables scroll inside .table-wrap instead. */
+  .time { white-space: nowrap; }
+  @media screen { td { white-space: nowrap; } }
   .summary { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.5rem; margin: 1rem 0 2rem; }
   .summary dt { font-weight: bold; }
   .summary dd { margin: 0; overflow-wrap: break-word; }
