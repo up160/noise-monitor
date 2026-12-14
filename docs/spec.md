@@ -50,6 +50,7 @@ Defined on each GitHub issue. The issue is authoritative.
 - Gaps in the readings (the recording machine asleep) are reported as gaps, never filled in.
 - Readings out of order or duplicated are an error, not something to repair silently.
 - A window with too few readings is marked incomplete rather than given a misleading value.
+- A readings file with a header but no rows is refused, not reported as a night with no music.
 
 ## Data / Privacy / Security
 
