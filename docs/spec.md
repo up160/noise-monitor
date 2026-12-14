@@ -31,7 +31,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   background floor plus sustained low-frequency energy, held long enough to count, with
   short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
 - **R4 Report.** Write a self-contained HTML report listing the sessions, flagging any
-  session running after 23:00 local time. It must state that levels are relative unless the
+  session running after 23:00 local time, and listing every recording gap (consecutive
+  readings more than a second apart) with its length. It must state that levels are relative unless the
   readings come from a calibrated microphone.
 
 ## Acceptance Criteria

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { parseReadings } from "./readings.js";
+import { parseReadings, readingGaps } from "./readings.js";
 import { windowLevels } from "./windows.js";
 import { detectSessions } from "./sessions.js";
 import { renderReport } from "./report.js";
@@ -29,7 +29,7 @@ if (args.length !== 2) {
     const readings = parseReadings(readFileSync(input, "utf8"));
     const windows = windowLevels(readings);
     const sessions = detectSessions(readings);
-    writeFileSync(output, renderReport({ sessions, windows, source: basename(input), calibrated: false }));
+    writeFileSync(output, renderReport({ sessions, windows, gaps: readingGaps(readings), source: basename(input), calibrated: false }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

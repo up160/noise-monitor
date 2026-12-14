@@ -66,3 +66,16 @@ export function parseReadings(csvText) {
   }
   return readings;
 }
+
+/** List gaps between consecutive readings from parseReadings, counted in missing seconds. */
+export function readingGaps(readings) {
+  const gaps = [];
+  for (let index = 1; index < readings.length; index += 1) {
+    const before = readings[index - 1];
+    const after = readings[index];
+    // Readings 61 s apart have 60 missing seconds, as in session detection.
+    const missingSeconds = Math.round(after.epochSeconds - before.epochSeconds) - 1;
+    if (missingSeconds > 0) gaps.push({ before: before.timestamp, after: after.timestamp, missingSeconds });
+  }
+  return gaps;
+}

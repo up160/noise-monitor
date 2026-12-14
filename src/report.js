@@ -11,10 +11,11 @@ function duration(seconds) {
 }
 
 /** Render a self-contained report with escaped text and no external resources. */
-export function renderReport({ sessions, windows, source, calibrated }) {
+export function renderReport({ sessions, windows, gaps = [], source, calibrated }) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
+  const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}</tr>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -49,6 +50,12 @@ ${sessions.length ? "" : "<p>No music sessions detected.</p>"}
 <thead><tr><th scope="col">Start</th><th scope="col">End (exclusive)</th><th scope="col">Duration</th><th scope="col">LAeq dB(A)</th><th scope="col">LAmax dB(A)</th><th scope="col">Note</th></tr></thead>
 <tbody>${sessionRows}</tbody>
 </table></div>
+<h2>Recording gaps</h2>
+${gaps.length ? `<div class="table-wrap"><table>
+<caption>Gaps between readings (nothing was recorded)</caption>
+<thead><tr><th scope="col">Last reading before</th><th scope="col">Next reading after</th><th scope="col">Missing</th></tr></thead>
+<tbody>${gapRows}</tbody>
+</table></div>` : "<p>No recording gaps.</p>"}
 <h2>15-minute windows</h2>
 <div class="table-wrap"><table>
 <caption>Window levels (— means no readings)</caption>

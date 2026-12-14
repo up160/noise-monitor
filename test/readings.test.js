@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { parseReadings } from "../src/readings.js";
+import { parseReadings, readingGaps } from "../src/readings.js";
 
 const header = "timestamp,dba,band63,band125";
 const row = (timestamp, levels = "35,43,40") => `${timestamp},${levels}`;
@@ -132,4 +132,17 @@ test("generator reproduces committed fixture byte for byte in a temporary file",
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("readingGaps lists each gap in missing seconds and nothing for consecutive readings", () => {
+  const readings = parseReadings(readFileSync(fixture, "utf8"));
+  const gaps = readingGaps(readings);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].missingSeconds, 300);
+  assert.equal(Date.parse(gaps[0].after) - Date.parse(gaps[0].before), 301_000);
+  assert.deepEqual(readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:00:01+00:00")}`)), []);
+  assert.deepEqual(readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:01:01+00:00")}`)), [
+    { before: "2026-10-23T19:00:00+00:00", after: "2026-10-23T19:01:01+00:00", missingSeconds: 60 },
+  ]);
+  assert.deepEqual(readingGaps([]), []);
 });
