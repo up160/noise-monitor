@@ -10,9 +10,11 @@ import { renderReport } from "../src/report.js";
 import { detectSessions } from "../src/sessions.js";
 import { windowLevels } from "../src/windows.js";
 
+// Values as text: the nowrap spans around timestamps are checked in their own test.
 const summaryOf = (html) => {
   const section = html.slice(html.indexOf('<dl class="summary">'), html.indexOf("</dl>"));
-  return Object.fromEntries([...section.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, term, value]) => [term, value]));
+  return Object.fromEntries([...section.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)]
+    .map(([, term, value]) => [term, value.replace(/<span class="time">(.*?)<\/span>/g, "$1")]));
 };
 
 test("the evening fixture report opens with its summary before the session table", () => {
@@ -94,4 +96,23 @@ test("the recording period shows the first and last readings as written, or no r
   assert.ok(!("Recording period" in summaryOf(renderReport({ sessions: [], windows: [], source: "x.csv" }))));
   const hostile = renderReport({ sessions: [], windows: [], source: "x.csv", period: { first: "<b>", last: "&'" } });
   assert.equal(summaryOf(hostile)["Recording period"], "&lt;b&gt; to &amp;&#39; (first and last readings)");
+});
+
+test("timestamps in summary values and notices are kept whole; their text is unchanged", () => {
+  const html = renderReport({
+    sessions: [{ start: "2026-10-25T01:30:00.5+01:00", end: "x", durationSeconds: 60, laeq: 50, lamax: 51, lateNight: true }],
+    windows: [], gaps: [], source: "s.csv",
+    period: { first: "2026-10-25T00:30:00Z", last: "2026-10-25T01:59:59-03:30" },
+    clockChanges: [{ from: "+01:00", to: "+00:00", lastBefore: "2026-10-25T01:59:59+01:00", firstAfter: "2026-10-25T01:00:00+00:00" }],
+  });
+  for (const time of ["2026-10-25T01:30:00.5+01:00", "2026-10-25T00:30:00Z", "2026-10-25T01:59:59-03:30",
+    "2026-10-25T01:59:59+01:00", "2026-10-25T01:00:00+00:00"]) {
+    assert.ok(html.includes(`<span class="time">${time}</span>`), time);
+  }
+  assert.match(html, /\.time \{ white-space: nowrap; \}/);
+  assert.match(html, /@media screen \{ td \{ white-space: nowrap; \} \}/);
+  // Escaping happens first, so hostile text never gains markup from the timestamp wrapping.
+  const hostile = renderReport({ sessions: [], windows: [], source: "s.csv", period: { first: "<b>2026-10-25T00:30:00Z</b>", last: "&" } });
+  assert.ok(hostile.includes('&lt;b&gt;<span class="time">2026-10-25T00:30:00Z</span>&lt;/b&gt; to &amp;'));
+  assert.doesNotMatch(hostile, /<b>/);
 });
