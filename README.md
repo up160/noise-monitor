@@ -12,6 +12,35 @@ npm test
 
 No dependencies, Node 22 or later.
 
+## Writing a report
+
+```bash
+node src/cli.js <readings.csv> <out.html>
+```
+
+For example, with the synthetic evening in the test fixtures:
+
+```bash
+mkdir -p reports
+node src/cli.js test/fixtures/evening.csv reports/evening.html
+```
+
+The readings file is a CSV with the header `timestamp,dba,band63,band125`, one row per
+second, timestamps in ISO 8601 with an explicit offset (see R1 in `docs/spec.md`). The report
+is a single self-contained HTML file: music sessions, recording gaps and 15-minute windows.
+It shows only the readings' file name, never their path.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Report written. |
+| 1 | The readings could not be read or are malformed, or the report could not be written. The reason (for a malformed row, `Line N: …`) is on stderr and no report is written. |
+| 2 | Usage error: not exactly two arguments, or the output would overwrite the input. |
+
+Write real output under `reports/`: the folder is git-ignored, so real readings and reports
+stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
+
 ## How this repo is built
 
 The repo is developed by the AI engineering system (`up160/ai-engineering-system`):
