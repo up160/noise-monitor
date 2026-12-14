@@ -29,7 +29,10 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).
 - **R3 Music sessions.** Detect music sessions with deterministic rules: level above the
   background floor plus sustained low-frequency energy, held long enough to count, with
-  short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
+  short gaps bridged. Each session has a start, end, duration, LAeq and LAmax. Music is
+  judged against the background before it; music with no background before it (already
+  playing when recording starts or resumes after a long gap) is judged against the
+  background after it. Sessions found against the earlier background are never changed.
 - **R4 Report.** Write a self-contained HTML report listing the sessions, flagging any
   session running after 23:00 local time, and listing every recording gap (consecutive
   readings more than a second apart) with its length. It must state that levels are relative unless the

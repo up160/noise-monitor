@@ -59,55 +59,71 @@ export function detectSessions(readings, options = {}) {
   const nightStart = lateNightStartHour * 3600;
   const nightEnd = lateNightEndHour * 3600 + (lateNightEndHour <= lateNightStartHour ? 86400 : 0);
   const keys = ["dba", "band63", "band125"];
-  const pool = [];
-  const sorted = keys.map(() => []);
-  const sessions = [];
-  let candidate;
 
-  function closeCandidate() {
-    const { firstMusic, lastMusic, musicCount } = candidate;
-    if (musicCount >= minMusicSeconds) {
-      const start = readings[firstMusic].epochSeconds;
-      const end = readings[lastMusic].epochSeconds + 1;
-      const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
-      const maximum = levels.reduce((max, level) => Math.max(max, level), -Infinity);
-      const localStart = start + offsetSeconds;
-      const localEnd = end + offsetSeconds;
-      // The first night whose exclusive end is after this session's start.
-      const day = Math.floor((localStart - nightEnd) / 86400) + 1;
-      sessions.push({
-        start: format(start), end: format(end), durationSeconds: end - start,
-        laeq: roundLevel(energyAverage(levels)),
-        lamax: roundLevel(maximum), lateNight: localEnd > day * 86400 + nightStart,
-      });
+  /** Index ranges of qualifying music runs, each judged against the readings before it. */
+  function musicRuns(series) {
+    const pool = [];
+    const sorted = keys.map(() => []);
+    const runs = [];
+    let candidate;
+    const closeCandidate = () => {
+      if (candidate.musicCount >= minMusicSeconds) runs.push([candidate.firstMusic, candidate.lastMusic]);
+      candidate = undefined;
+    };
+
+    for (let index = 0; index < series.length; index += 1) {
+      const reading = series[index];
+      const time = reading.epochSeconds;
+      while (pool.length && pool[0].epochSeconds < time - floorWindowSeconds) {
+        const expired = pool.shift();
+        keys.forEach((key, i) => sorted[i].splice(lowerBound(sorted[i], expired[key]), 1));
+      }
+      if (candidate && (time - series[index - 1].epochSeconds - 1 > maxReadingGapSeconds
+        || time - series[candidate.lastMusic].epochSeconds - 1 > maxBridgeSeconds)) {
+        closeCandidate();
+      }
+      const rank = Math.ceil(pool.length * floorPercentile / 100) - 1;
+      const floor = candidate ? candidate.heldFloor : pool.length ? sorted.map((values) => values[rank]) : null;
+      const music = floor && reading.dba >= floor[0] + dbaMarginDb
+        && (reading.band63 >= floor[1] + bandMarginDb || reading.band125 >= floor[2] + bandMarginDb);
+      if (music) {
+        if (!candidate) candidate = { heldFloor: floor, firstMusic: index, lastMusic: index, musicCount: 0 };
+        candidate.lastMusic = index;
+        candidate.musicCount += 1;
+      } else {
+        pool.push(reading);
+        keys.forEach((key, i) => sorted[i].splice(lowerBound(sorted[i], reading[key]), 0, reading[key]));
+      }
     }
-    candidate = undefined;
+    if (candidate) closeCandidate();
+    return runs;
   }
 
-  for (let index = 0; index < readings.length; index += 1) {
-    const reading = readings[index];
-    const time = reading.epochSeconds;
-    while (pool.length && pool[0].epochSeconds < time - floorWindowSeconds) {
-      const expired = pool.shift();
-      keys.forEach((key, i) => sorted[i].splice(lowerBound(sorted[i], expired[key]), 1));
-    }
-    if (candidate && (time - readings[index - 1].epochSeconds - 1 > maxReadingGapSeconds
-      || time - readings[candidate.lastMusic].epochSeconds - 1 > maxBridgeSeconds)) {
-      closeCandidate();
-    }
-    const rank = Math.ceil(pool.length * floorPercentile / 100) - 1;
-    const floor = candidate ? candidate.heldFloor : pool.length ? sorted.map((values) => values[rank]) : null;
-    const music = floor && reading.dba >= floor[0] + dbaMarginDb
-      && (reading.band63 >= floor[1] + bandMarginDb || reading.band125 >= floor[2] + bandMarginDb);
-    if (music) {
-      if (!candidate) candidate = { heldFloor: floor, firstMusic: index, lastMusic: index, musicCount: 0 };
-      candidate.lastMusic = index;
-      candidate.musicCount += 1;
-    } else {
-      pool.push(reading);
-      keys.forEach((key, i) => sorted[i].splice(lowerBound(sorted[i], reading[key]), 0, reading[key]));
-    }
+  function session([firstMusic, lastMusic]) {
+    const start = readings[firstMusic].epochSeconds;
+    const end = readings[lastMusic].epochSeconds + 1;
+    const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
+    const maximum = levels.reduce((max, level) => Math.max(max, level), -Infinity);
+    const localStart = start + offsetSeconds;
+    const localEnd = end + offsetSeconds;
+    // The first night whose exclusive end is after this session's start.
+    const day = Math.floor((localStart - nightEnd) / 86400) + 1;
+    return {
+      start: format(start), end: format(end), durationSeconds: end - start,
+      laeq: roundLevel(energyAverage(levels)),
+      lamax: roundLevel(maximum), lateNight: localEnd > day * 86400 + nightStart,
+    };
   }
-  if (candidate) closeCandidate();
-  return sessions;
+
+  const forward = musicRuns(readings);
+  // Music already playing when the recording starts, or resumes after a long gap, has no
+  // background before it. Scanning the readings in reverse judges it against the background
+  // after it instead. Reverse runs that touch a forward run are dropped, so every forward
+  // session is kept exactly as detected.
+  const last = readings.length - 1;
+  const mirrored = readings.map(({ epochSeconds, dba, band63, band125 }) => ({ epochSeconds: -epochSeconds, dba, band63, band125 }))
+    .reverse();
+  const backward = musicRuns(mirrored).map(([first, final]) => [last - final, last - first])
+    .filter(([first, final]) => forward.every(([start, end]) => final < start || first > end));
+  return [...forward, ...backward].sort((a, b) => a[0] - b[0]).map(session);
 }

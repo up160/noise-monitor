@@ -60,9 +60,40 @@ test("119 music seconds do not qualify; 120 do, excluding trailing quiet reading
   assert.equal(session.durationSeconds, 120);
 });
 
-test("empty input and a loud start without an earlier floor produce no sessions", () => {
+test("empty input and music with no background on either side produce no sessions", () => {
   assert.deepEqual(detectSessions([]), []);
   assert.deepEqual(sequence(repeat(1200, music)), []);
+});
+
+test("music already playing when recording starts is judged against the background after it", () => {
+  assert.deepEqual(sequence([...repeat(1800, music), ...repeat(1800, quiet)]), [{
+    start: "2026-10-23T19:00:00Z", end: "2026-10-23T19:30:00Z", durationSeconds: 1800,
+    laeq: 55, lamax: 55, lateNight: false,
+  }]);
+  // The same minimum length applies in reverse: 119 music seconds do not qualify.
+  assert.deepEqual(sequence([...repeat(119, music), ...repeat(600, quiet)]), []);
+  assert.equal(sequence([...repeat(120, music), ...repeat(600, quiet)]).length, 1);
+});
+
+test("music when recording resumes after a gap longer than the floor window is detected", () => {
+  const before = readingsAt("2026-10-23T22:00:00Z", repeat(600, quiet));
+  const after = readingsAt("2026-10-23T23:10:00Z", [...repeat(900, music), ...repeat(900, quiet)]);
+  assert.deepEqual(detectSessions([...before, ...after]).map(({ start, end, lateNight }) => ({ start, end, lateNight })), [
+    { start: "2026-10-23T23:10:00Z", end: "2026-10-23T23:25:00Z", lateNight: true },
+  ]);
+});
+
+test("sessions at both ends of a recording come back in time order", () => {
+  const sessions = sequence([...repeat(600, music), ...repeat(1200, quiet), ...repeat(600, music)]);
+  assert.deepEqual(sessions.map(({ start, end }) => [start, end]), [
+    ["2026-10-23T19:00:00Z", "2026-10-23T19:10:00Z"],
+    ["2026-10-23T19:30:00Z", "2026-10-23T19:40:00Z"],
+  ]);
+});
+
+test("a reverse run touching a forward session never changes or duplicates it", () => {
+  const levels = [...repeat(600, quiet), ...repeat(600, music), ...repeat(600, quiet)];
+  assert.deepEqual(sequence(levels).map(({ start, end }) => [start, end]), [["2026-10-23T19:10:00Z", "2026-10-23T19:20:00Z"]]);
 });
 
 test("the held floor keeps a twenty-minute session open after its original background expires", () => {
