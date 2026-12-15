@@ -29,7 +29,7 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   levels, dB). Reject malformed rows with a precise error, and never silently drop data. A
   night split across several files, listed or given as a folder of CSV files, is joined in
   time order; files that overlap in time are an error. A parent folder of night folders gives
-  one report per night folder, plus an `index.html` linking and summarising them.
+  one report per night folder, plus an `index.html` linking and summarising them and a `trends.html` comparing them night by night.
 - **R2 Windowed levels.** For fixed 15-minute windows (consecutive blocks of real time, so a
   repeated or skipped clock hour neither overlaps nor loses seconds), compute `LAeq` (energy average),
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).

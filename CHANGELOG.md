@@ -5,7 +5,10 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- Parent-folder runs also write a night-by-night trends page (#54).
+
 - `--late-hour` sets the start of late night in the CLI (#52).
+- A night folder called `index` is refused rather than overwritten by the index page (#50).
 
 - A parent folder of night folders writes one report per night (#44).
 - Parent-folder runs also write an index of the nights (#48).

@@ -30,7 +30,8 @@ each sub-folder is one night and the last argument is a folder, not a file:
 night. A night that cannot be read is named on stderr and the exit code is 1, but the other
 nights are still reported. An `index.html` in the same folder lists every night with a link,
 its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
-that could not be reported. (A night folder called `index` would be overwritten by it.)
+that could not be reported. A `trends.html` beside it charts music minutes and loudest LAeq night by night (with the table
+behind each chart). A night folder called `index` or `trends` is refused (exit 2) because its report would clash with the index.
 
 If the readings contain a gap of four hours or more, the report opens with a warning that they
 look like several nights; report each night from its own folder instead.
