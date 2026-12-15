@@ -1,3 +1,5 @@
+import { nightBreaks } from "./readings.js";
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -59,6 +61,13 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
     `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
     + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
   )}</p>\n`).join("");
+  const breaks = nightBreaks(gaps);
+  const mixedNote = breaks.length ? `<p class="notice">${prose(
+    `Warning: these readings look like ${breaks.length + 1} separate nights, not one. `
+    + `${breaks.map((gap) => `Nothing was recorded for ${duration(gap.missingSeconds)} between ${gap.before} and ${gap.after}`).join("; ")}. `
+    + "Levels, windows and sessions below are mixed across them; report each night from its own folder, "
+    + "or give a parent folder of night folders.",
+  )}</p>\n` : "";
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
@@ -105,7 +114,7 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>
-${clockNotes}<h2>Summary</h2>
+${mixedNote}${clockNotes}<h2>Summary</h2>
 <dl class="summary">
 ${summaryRows}
 </dl>

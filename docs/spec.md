@@ -44,7 +44,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   readings more than a second apart) with its length and, for a night joined from several
   files, the file or files it falls in or between. It must state that levels are relative unless the
   readings come from a calibrated microphone, and state any clock change with the readings
-  either side of it. Every time is shown in the offset in force at that moment, and "after
+  either side of it, and warn when a gap of four hours or more suggests the readings span
+  more than one night. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
 
 ## Acceptance Criteria
