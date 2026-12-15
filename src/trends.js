@@ -26,7 +26,7 @@ function barChart(title, labels, values, unit) {
   const step = barArea / Math.max(values.length, 1);
   const barWidth = Math.max(Math.min(step * 0.7, 60), 2);
   const height = 160;
-  const top = 18;
+  const top = 6;
   const base = height - 4;
   const max = Math.max(...values.filter((value) => value !== undefined), 0) || 1;
   const bars = values.map((value, index) => {
@@ -38,8 +38,8 @@ function barChart(title, labels, values, unit) {
     return `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">`
       + `<title>${escapeHtml(`${labels[index]}: ${value.toFixed(1)} ${unit}`)}</title></rect>`;
   }).join("");
-  return `<figure><svg role="img" aria-label="${escapeHtml(`${title}; the table above gives each value`)}" viewBox="0 0 ${width} ${height}" width="100%" height="${height}" preserveAspectRatio="none">`
-    + `<text x="${left}" y="12" font-size="12" fill="#222">${escapeHtml(`${title} (top of scale ${max.toFixed(1)} ${unit})`)}</text>${bars}</svg></figure>`;
+  return `<figure><figcaption>${escapeHtml(`${title} (top of scale ${max.toFixed(1)} ${unit})`)}</figcaption>`
+    + `<svg role="img" aria-label="${escapeHtml(`${title}; the table above gives each value`)}" viewBox="0 0 ${width} ${height}">${bars}</svg></figure>`;
 }
 
 /**
@@ -76,7 +76,10 @@ export function renderTrends(nights, lateHour = 23) {
   caption { text-align: left; font-weight: bold; margin-bottom: .5rem; }
   th, td { padding: .6rem; border: 1px solid #ccc; text-align: left; }
   th { background: #f3f3f3; }
-  figure { margin: 1rem 0; }
+  figure { margin: 1rem 0; max-width: 40rem; }
+  figcaption { font-weight: bold; }
+  svg { display: block; width: 100%; height: auto; }
+  td a { white-space: nowrap; }
 </style>
 </head>
 <body><main>

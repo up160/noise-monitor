@@ -28,3 +28,10 @@ test("with no readable night there are no charts, and text is escaped", () => {
   assert.match(html, /&lt;x&gt;/);
   assert.doesNotMatch(html, /<script>|<x>/);
 });
+
+test("charts keep their aspect ratio and carry their title outside the SVG", () => {
+  const html = renderTrends([night("n1", [session(1200, 55)])]);
+  assert.doesNotMatch(html, /preserveAspectRatio/);
+  assert.match(html, /<figcaption>Music minutes per night \(top of scale 20\.0 min\)<\/figcaption>/);
+  assert.doesNotMatch(html, /<svg[^>]*>\s*<text/);
+});
