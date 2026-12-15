@@ -5,6 +5,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- Trend charts use a date axis from each night's first reading (#58).
+
 - Parent-folder runs also write a night-by-night trends page (#54).
 
 - `--late-hour` sets the start of late night in the CLI (#52).

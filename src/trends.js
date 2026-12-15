@@ -18,6 +18,25 @@ export function nightFigures(night) {
   };
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "23 Oct" from the date at the start of a timestamp as written, or undefined. */
+export function shortDate(timestamp) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/.exec(String(timestamp ?? ""));
+  return match && Number(match[2]) >= 1 && Number(match[2]) <= 12
+    ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]}` : undefined;
+}
+
+/** Order nights by the instant of their first reading; unreadable periods go last, by name. */
+export function chronological(nights) {
+  const start = (night) => Date.parse(night.period?.first);
+  return [...nights].sort((a, b) => {
+    const [x, y] = [start(a), start(b)];
+    if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) - Number.isNaN(y) || a.name.localeCompare(b.name);
+    return x - y || a.name.localeCompare(b.name);
+  });
+}
+
 /** A horizontal-axis bar chart as inline SVG. `values` are numbers or undefined (no bar). */
 function barChart(title, labels, values, unit) {
   const width = 640;
@@ -25,17 +44,21 @@ function barChart(title, labels, values, unit) {
   const barArea = width - left * 2;
   const step = barArea / Math.max(values.length, 1);
   const barWidth = Math.max(Math.min(step * 0.7, 60), 2);
-  const height = 160;
+  const height = 190;
   const top = 6;
-  const base = height - 4;
+  const base = height - 24;
+  // Label every nth bar so labels, about 80 units wide, never overlap.
+  const every = Math.max(Math.ceil(80 / step), 1);
   const max = Math.max(...values.filter((value) => value !== undefined), 0) || 1;
   const bars = values.map((value, index) => {
     const x = left + index * step + (step - barWidth) / 2;
+    const label = index % every === 0
+      ? `<text x="${(x + barWidth / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="18" fill="#222">${escapeHtml(labels[index])}</text>` : "";
     if (value === undefined) {
-      return `<text x="${(x + barWidth / 2).toFixed(1)}" y="${base - 4}" text-anchor="middle" font-size="10">–</text>`;
+      return `${label}<text x="${(x + barWidth / 2).toFixed(1)}" y="${base - 4}" text-anchor="middle" font-size="14">–</text>`;
     }
     const h = Math.max((value / max) * (base - top), 1);
-    return `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">`
+    return `${label}<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">`
       + `<title>${escapeHtml(`${labels[index]}: ${value.toFixed(1)} ${unit}`)}</title></rect>`;
   }).join("");
   return `<figure><figcaption>${escapeHtml(`${title} (top of scale ${max.toFixed(1)} ${unit})`)}</figcaption>`
@@ -48,17 +71,19 @@ function barChart(title, labels, values, unit) {
  */
 export function renderTrends(nights, lateHour = 23) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
-  const read = nights.filter((night) => night.error === undefined).map((night) => ({ night, ...nightFigures(night) }));
-  const rows = nights.map((night) => {
+  const ordered = [...chronological(nights.filter((night) => night.error === undefined)), ...nights.filter((night) => night.error !== undefined)];
+  const read = ordered.filter((night) => night.error === undefined).map((night) => ({ night, ...nightFigures(night) }));
+  const dateOf = (night) => shortDate(night.period?.first) ?? night.name;
+  const rows = ordered.map((night) => {
     if (night.error !== undefined) {
-      return `<tr>${cell(night.name)}<td colspan="4">Not reported: ${escapeHtml(night.error)}</td></tr>`;
+      return `<tr>${cell(night.name)}<td colspan="5">Not reported: ${escapeHtml(night.error)}</td></tr>`;
     }
     const figures = nightFigures(night);
     return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a></td>`
-      + `${cell(figures.sessions)}${cell((figures.musicSeconds / 60).toFixed(1))}${cell(figures.late)}`
+      + `<td class="date">${escapeHtml(dateOf(night))}</td>${cell(figures.sessions)}${cell((figures.musicSeconds / 60).toFixed(1))}${cell(figures.late)}`
       + `${cell(figures.loudest === undefined ? "—" : figures.loudest.toFixed(1))}</tr>`;
   }).join("\n");
-  const labels = read.map(({ night }) => night.name);
+  const labels = read.map(({ night }) => dateOf(night));
   const charts = read.length ? barChart("Music minutes per night", labels, read.map((item) => item.musicSeconds / 60), "min")
     + barChart("Loudest session LAeq per night, dB(A)", labels, read.map((item) => item.loudest), "dB(A)") : "";
   return `<!DOCTYPE html>
@@ -79,16 +104,16 @@ export function renderTrends(nights, lateHour = 23) {
   figure { margin: 1rem 0; max-width: 40rem; }
   figcaption { font-weight: bold; }
   svg { display: block; width: 100%; height: auto; }
-  td a { white-space: nowrap; }
+  td a, td.date { white-space: nowrap; }
 </style>
 </head>
 <body><main>
 <h1>Noise monitoring: trends</h1>
-<p class="notice">Levels are relative: readings come from an uncalibrated microphone. Nights are in folder-name order; compare them only if the microphone stayed in the same place.</p>
+<p class="notice">Levels are relative: readings come from an uncalibrated microphone. Nights are in date order, by the first reading of each; compare them only if the microphone stayed in the same place.</p>
 <p><a href="index.html">Back to the list of nights</a></p>
 <div class="table-wrap"><table>
 <caption>Music per night</caption>
-<thead><tr><th scope="col">Night</th><th scope="col">Music sessions</th><th scope="col">Music minutes</th><th scope="col">After ${escapeHtml(hourLabel(lateHour))}</th><th scope="col">Loudest LAeq dB(A)</th></tr></thead>
+<thead><tr><th scope="col">Night</th><th scope="col">Date</th><th scope="col">Music sessions</th><th scope="col">Music minutes</th><th scope="col">After ${escapeHtml(hourLabel(lateHour))}</th><th scope="col">Loudest LAeq dB(A)</th></tr></thead>
 <tbody>
 ${rows}
 </tbody>
