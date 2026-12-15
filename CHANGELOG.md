@@ -6,6 +6,7 @@ Semantic Versioning.
 ## [Unreleased]
 
 - A parent folder of night folders writes one report per night (#44).
+- Parent-folder runs also write an index of the nights (#48).
 
 ## [0.1.0] - 2026-10-20
 

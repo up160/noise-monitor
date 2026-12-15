@@ -6,8 +6,8 @@ import { windowLevels } from "./windows.js";
 import { detectSessions } from "./sessions.js";
 import { renderReport } from "./report.js";
 
-/** Read the CSV files of one night, join them and return the report HTML. Throws on bad input. */
-export function buildReport(inputs) {
+/** Read the CSV files of one night and join them: { html, sessions, gaps, period }. Throws on bad input. */
+export function buildNight(inputs) {
   const files = inputs.map((input) => {
     try {
       return { name: input, readings: parseReadings(readFileSync(input, "utf8")) };
@@ -22,15 +22,24 @@ export function buildReport(inputs) {
   if (readings.length === 0) {
     throw new Error(`No readings: the ${inputs.length > 1 ? "files have headers" : "file has a header"} but no rows`);
   }
-  return renderReport({
-    sessions: detectSessions(readings),
+  const sessions = detectSessions(readings);
+  const period = { first: readings[0].timestamp, last: readings.at(-1).timestamp };
+  const gaps = readingGaps(readings, files.length > 1
+    ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined);
+  const html = renderReport({
+    sessions,
     windows: windowLevels(readings),
     clockChanges: readingsClock(readings).changes,
     // With several files, each gap names the file or files it falls in or between.
-    gaps: readingGaps(readings, files.length > 1
-      ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined),
-    period: { first: readings[0].timestamp, last: readings.at(-1).timestamp },
+    gaps,
+    period,
     source: inputs.map((input) => basename(input)),
     calibrated: false,
   });
+  return { html, sessions, gaps, period };
+}
+
+/** Read the CSV files of one night, join them and return the report HTML. Throws on bad input. */
+export function buildReport(inputs) {
+  return buildNight(inputs).html;
 }

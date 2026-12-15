@@ -28,7 +28,9 @@ Given a parent folder instead (no `.csv` files of its own, but sub-folders that 
 each sub-folder is one night and the last argument is a folder, not a file:
 `node src/cli.js recordings reports` writes `reports/<night folder name>.html` for every
 night. A night that cannot be read is named on stderr and the exit code is 1, but the other
-nights are still reported.
+nights are still reported. An `index.html` in the same folder lists every night with a link,
+its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
+that could not be reported. (A night folder called `index` would be overwritten by it.)
 
 For example, with the synthetic evening in the test fixtures:
 

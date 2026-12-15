@@ -32,7 +32,7 @@ test("a parent folder gives one report per night folder, named after it", () => 
     const out = join(directory, "out", "reports");
     const result = run([parent, out]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(readdirSync(out).sort(), ["2026-10-23.html", "2026-10-24.html"]);
+    assert.deepEqual(readdirSync(out).sort(), ["2026-10-23.html", "2026-10-24.html", "index.html"]);
     const single = join(directory, "single.html");
     assert.equal(run([join(parent, "2026-10-23", "a.csv"), single]).status, 0);
     assert.equal(readFileSync(join(out, "2026-10-23.html"), "utf8"), readFileSync(single, "utf8"));
@@ -52,6 +52,9 @@ test("a bad night is named and does not stop the others", () => {
     assert.match(result.stderr, /^b-bad: Line 1:/);
     assert.ok(existsSync(join(out, "a-good.html")));
     assert.ok(!existsSync(join(out, "b-bad.html")));
+    const index = readFileSync(join(out, "index.html"), "utf8");
+    assert.match(index, /<a href="a-good\.html">a-good<\/a>/);
+    assert.match(index, /b-bad<\/td><td colspan="6">Not reported: Line 1:/);
   });
 });
 

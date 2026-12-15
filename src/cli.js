@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { buildReport } from "./build-report.js";
+import { renderIndex } from "./nights-index.js";
+import { buildNight, buildReport } from "./build-report.js";
 
 function isSameFile(input, output) {
   if (!existsSync(output)) return false;
@@ -75,14 +76,19 @@ if (args.length < 2) {
     process.exitCode = 2;
   } else {
     mkdirSync(output, { recursive: true });
+    const summaries = [];
     for (const night of nights) {
       try {
-        writeFileSync(join(output, `${night.name}.html`), buildReport(night.files));
+        const { html, sessions, gaps, period } = buildNight(night.files);
+        writeFileSync(join(output, `${night.name}.html`), html);
+        summaries.push({ name: night.name, file: `${night.name}.html`, sessions, gaps, period });
       } catch (error) {
         console.error(`${night.name}: ${error.message}`);
+        summaries.push({ name: night.name, error: error.message });
         process.exitCode = 1;
       }
     }
+    writeFileSync(join(output, "index.html"), renderIndex(summaries));
   }
 } else if (inputError) {
   console.error(inputError.message);
