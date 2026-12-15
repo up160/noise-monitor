@@ -30,3 +30,8 @@ test("names, links and errors are escaped", () => {
   assert.match(html, /Not reported: &lt;script&gt;/);
   assert.doesNotMatch(html, /<script>|<b>/);
 });
+
+test("the index column names the late hour in force", () => {
+  assert.match(renderIndex([night({})]), /After 23:00/);
+  assert.match(renderIndex([night({})], 21), /After 21:00/);
+});

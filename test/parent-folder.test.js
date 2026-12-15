@@ -32,7 +32,7 @@ test("a parent folder gives one report per night folder, named after it", () => 
     const out = join(directory, "out", "reports");
     const result = run([parent, out]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(readdirSync(out).sort(), ["2026-10-23.html", "2026-10-24.html", "index.html"]);
+    assert.deepEqual(readdirSync(out).sort(), ["2026-10-23.html", "2026-10-24.html", "index.html", "trends.html"]);
     const single = join(directory, "single.html");
     assert.equal(run([join(parent, "2026-10-23", "a.csv"), single]).status, 0);
     assert.equal(readFileSync(join(out, "2026-10-23.html"), "utf8"), readFileSync(single, "utf8"));
@@ -82,5 +82,27 @@ test("a folder with no CSV files anywhere is still an error", () => {
     const result = run([join(directory, "parent"), join(directory, "out.html")]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /No CSV files/);
+  });
+});
+
+test("a night folder called index is refused before anything is written", () => {
+  inTemp((directory) => {
+    mkdirSync(join(directory, "parent", "Index"), { recursive: true });
+    writeFileSync(join(directory, "parent", "Index", "a.csv"), evening);
+    const out = join(directory, "out");
+    const result = run([join(directory, "parent"), out]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /"index"/);
+    assert.ok(!existsSync(out));
+  });
+});
+
+test("a night folder called trends is refused too", () => {
+  inTemp((directory) => {
+    mkdirSync(join(directory, "parent", "trends"), { recursive: true });
+    writeFileSync(join(directory, "parent", "trends", "a.csv"), evening);
+    const result = run([join(directory, "parent"), join(directory, "out")]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /"trends"/);
   });
 });

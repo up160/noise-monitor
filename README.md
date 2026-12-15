@@ -15,7 +15,7 @@ No dependencies, Node 22 or later.
 ## Writing a report
 
 ```bash
-node src/cli.js <readings.csv or folder>... <out.html>
+node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H]
 ```
 
 Give one readings file, or several when the recorder split a night across files: they are
@@ -30,10 +30,15 @@ each sub-folder is one night and the last argument is a folder, not a file:
 night. A night that cannot be read is named on stderr and the exit code is 1, but the other
 nights are still reported. An `index.html` in the same folder lists every night with a link,
 its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
-that could not be reported. (A night folder called `index` would be overwritten by it.)
+that could not be reported. A `trends.html` beside it charts music minutes and loudest LAeq night by night (with the table
+behind each chart). A night folder called `index` or `trends` is refused (exit 2) because its report would clash with the index.
 
 If the readings contain a gap of four hours or more, the report opens with a warning that they
 look like several nights; report each night from its own folder instead.
+
+`--late-hour H` (whole hour, 0 to 23, default 23) sets when a session starts counting as late
+night; late night always ends at 07:00, so 7 is refused. The summary and the index say
+"after HH:00" accordingly. Anywhere on the command line is fine, and `--late-hour=H` also works.
 
 For example, with the synthetic evening in the test fixtures:
 
