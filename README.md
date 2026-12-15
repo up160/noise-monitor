@@ -24,6 +24,17 @@ a recording gap, and files that overlap in time are refused. The report lists ev
 A folder stands for every `.csv` file directly inside it (hidden files and sub-folders are
 skipped), so `node src/cli.js recordings/2026-10-23 reports/night.html` reports a whole night.
 
+Given a parent folder instead (no `.csv` files of its own, but sub-folders that have some),
+each sub-folder is one night and the last argument is a folder, not a file:
+`node src/cli.js recordings reports` writes `reports/<night folder name>.html` for every
+night. A night that cannot be read is named on stderr and the exit code is 1, but the other
+nights are still reported. An `index.html` in the same folder lists every night with a link,
+its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
+that could not be reported. (A night folder called `index` would be overwritten by it.)
+
+If the readings contain a gap of four hours or more, the report opens with a warning that they
+look like several nights; report each night from its own folder instead.
+
 For example, with the synthetic evening in the test fixtures:
 
 ```bash

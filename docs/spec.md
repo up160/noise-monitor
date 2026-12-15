@@ -28,7 +28,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   are authoritative), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
   levels, dB). Reject malformed rows with a precise error, and never silently drop data. A
   night split across several files, listed or given as a folder of CSV files, is joined in
-  time order; files that overlap in time are an error.
+  time order; files that overlap in time are an error. A parent folder of night folders gives
+  one report per night folder, plus an `index.html` linking and summarising them.
 - **R2 Windowed levels.** For fixed 15-minute windows (consecutive blocks of real time, so a
   repeated or skipped clock hour neither overlaps nor loses seconds), compute `LAeq` (energy average),
   `LAmax` (maximum) and `LA90` (the level exceeded 90% of the time; the background floor).
@@ -44,7 +45,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   readings more than a second apart) with its length and, for a night joined from several
   files, the file or files it falls in or between. It must state that levels are relative unless the
   readings come from a calibrated microphone, and state any clock change with the readings
-  either side of it. Every time is shown in the offset in force at that moment, and "after
+  either side of it, and warn when a gap of four hours or more suggests the readings span
+  more than one night. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
 
 ## Acceptance Criteria

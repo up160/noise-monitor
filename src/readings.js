@@ -95,6 +95,14 @@ export function readingGaps(readings, files) {
   return gaps;
 }
 
+/** A recording gap this long (missing seconds) is taken to be a break between nights. */
+export const NIGHT_BREAK_SECONDS = 4 * 3600;
+
+/** The gaps from readingGaps long enough to mean the readings span more than one night. */
+export function nightBreaks(gaps) {
+  return gaps.filter((gap) => gap.missingSeconds >= NIGHT_BREAK_SECONDS);
+}
+
 /**
  * Join the readings of one recording split across several files into time order. Files are
  * ordered by their first reading, so they may be given in any order; files that overlap in
