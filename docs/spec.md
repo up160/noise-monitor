@@ -41,7 +41,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   time missing across gaps, the number and total length of music sessions, how many run after
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any
   session running after 23:00 local time, and listing every recording gap (consecutive
-  readings more than a second apart) with its length. It must state that levels are relative unless the
+  readings more than a second apart) with its length and, for a night joined from several
+  files, the file or files it falls in or between. It must state that levels are relative unless the
   readings come from a calibrated microphone, and state any clock change with the readings
   either side of it. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
