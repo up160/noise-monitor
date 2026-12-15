@@ -32,6 +32,9 @@ nights are still reported. An `index.html` in the same folder lists every night 
 its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
 that could not be reported. (A night folder called `index` would be overwritten by it.)
 
+If the readings contain a gap of four hours or more, the report opens with a warning that they
+look like several nights; report each night from its own folder instead.
+
 For example, with the synthetic evening in the test fixtures:
 
 ```bash
