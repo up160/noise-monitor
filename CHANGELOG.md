@@ -5,6 +5,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- `--late-hour` sets the start of late night in the CLI (#52).
+
 - A parent folder of night folders writes one report per night (#44).
 - Parent-folder runs also write an index of the nights (#48).
 - Report warns when readings span more than one night (#46).

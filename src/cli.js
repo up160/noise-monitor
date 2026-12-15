@@ -54,7 +54,28 @@ function expandInputs(inputs) {
   });
 }
 
-const args = process.argv.slice(2);
+/** Pull `--late-hour N` / `--late-hour=N` out of the arguments: { rest, lateHour } or { error }. */
+function parseOptions(argv) {
+  const rest = [];
+  let lateHour = 23;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg !== "--late-hour" && !arg.startsWith("--late-hour=")) {
+      rest.push(arg);
+      continue;
+    }
+    const text = arg === "--late-hour" ? argv[++index] : arg.slice("--late-hour=".length);
+    if (!/^\d{1,2}$/.test(text ?? "") || Number(text) > 23) return { error: "--late-hour must be a whole hour from 0 to 23" };
+    lateHour = Number(text);
+    // The late-night period always ends at 07:00, so it cannot also start then.
+    if (lateHour === 7) return { error: "--late-hour cannot be 7: late night ends at 07:00" };
+  }
+  return { rest, lateHour };
+}
+
+const parsed = parseOptions(process.argv.slice(2));
+const args = parsed.rest ?? [];
+const lateHour = parsed.lateHour;
 // One or more readings files or folders of them, then the report: a night may be split across
 // several files. A single parent folder of night folders instead writes one report per night
 // into the output folder.
@@ -67,8 +88,11 @@ try {
 } catch (error) {
   inputError = error;
 }
-if (args.length < 2) {
-  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html>");
+if (parsed.error) {
+  console.error(parsed.error);
+  process.exitCode = 2;
+} else if (args.length < 2) {
+  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H]");
   process.exitCode = 2;
 } else if (nights) {
   if (existsSync(output) && !isDirectory(output)) {
@@ -79,7 +103,7 @@ if (args.length < 2) {
     const summaries = [];
     for (const night of nights) {
       try {
-        const { html, sessions, gaps, period } = buildNight(night.files);
+        const { html, sessions, gaps, period } = buildNight(night.files, { lateHour });
         writeFileSync(join(output, `${night.name}.html`), html);
         summaries.push({ name: night.name, file: `${night.name}.html`, sessions, gaps, period });
       } catch (error) {
@@ -88,7 +112,7 @@ if (args.length < 2) {
         process.exitCode = 1;
       }
     }
-    writeFileSync(join(output, "index.html"), renderIndex(summaries));
+    writeFileSync(join(output, "index.html"), renderIndex(summaries, lateHour));
   }
 } else if (inputError) {
   console.error(inputError.message);
@@ -98,7 +122,7 @@ if (args.length < 2) {
   process.exitCode = 2;
 } else {
   try {
-    writeFileSync(output, buildReport(inputs));
+    writeFileSync(output, buildReport(inputs, { lateHour }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
