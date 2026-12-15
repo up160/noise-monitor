@@ -15,12 +15,14 @@ No dependencies, Node 22 or later.
 ## Writing a report
 
 ```bash
-node src/cli.js <readings.csv>... <out.html>
+node src/cli.js <readings.csv or folder>... <out.html>
 ```
 
 Give one readings file, or several when the recorder split a night across files: they are
 joined in time order whatever order they are given in, the time between them is reported as
 a recording gap, and files that overlap in time are refused. The report lists every source.
+A folder stands for every `.csv` file directly inside it (hidden files and sub-folders are
+skipped), so `node src/cli.js recordings/2026-10-23 reports/night.html` reports a whole night.
 
 For example, with the synthetic evening in the test fixtures:
 

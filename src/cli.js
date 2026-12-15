@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { readingsClock } from "./local-time.js";
 import { mergeReadings, parseReadings, readingGaps } from "./readings.js";
 import { windowLevels } from "./windows.js";
@@ -17,13 +17,41 @@ function isSameFile(input, output) {
   }
 }
 
+/**
+ * Expand each folder argument to the CSV files directly inside it, sorted by name. Hidden files
+ * (such as macOS "._" copies) and sub-folders are skipped; other arguments pass through as given.
+ */
+function expandInputs(inputs) {
+  const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
+  return inputs.flatMap((input) => {
+    if (!existsSync(input) || !statSync(input).isDirectory()) return [input];
+    const files = readdirSync(input)
+      .filter((name) => !name.startsWith(".") && /\.csv$/i.test(name))
+      .map((name) => join(input, name))
+      .filter(isFile)
+      .sort();
+    if (files.length === 0) throw new Error(`No CSV files in ${input}`);
+    return files;
+  });
+}
+
 const args = process.argv.slice(2);
-// One or more readings files, then the report: a night may be split across several files.
-const inputs = args.slice(0, -1);
+// One or more readings files or folders of them, then the report: a night may be split across
+// several files.
 const output = args.at(-1);
+let inputs = [];
+let inputError;
+try {
+  inputs = expandInputs(args.slice(0, -1));
+} catch (error) {
+  inputError = error;
+}
 if (args.length < 2) {
-  console.error("Usage: node src/cli.js <readings.csv>... <out.html>");
+  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html>");
   process.exitCode = 2;
+} else if (inputError) {
+  console.error(inputError.message);
+  process.exitCode = 1;
 } else if (inputs.some((input) => resolve(output) === resolve(input) || isSameFile(input, output))) {
   console.error(`Output must not resolve to ${inputs.length > 1 ? "an" : "the"} input file`);
   process.exitCode = 2;
