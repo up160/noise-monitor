@@ -40,7 +40,7 @@ export function renderIndex(nights, lateHour = 23) {
   caption { text-align: left; font-weight: bold; margin-bottom: .5rem; }
   th, td { padding: .6rem; border: 1px solid #ccc; text-align: left; }
   th { background: #f3f3f3; }
-  .time { white-space: nowrap; }
+  .time, td a { white-space: nowrap; }
   .badge { display: inline-block; background: #E69F00; color: #222; padding: .15rem .5rem; border-radius: .25rem; white-space: nowrap; }
 </style>
 </head>
