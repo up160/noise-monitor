@@ -52,7 +52,11 @@ test("a night split into three files, given out of order, reports as the single 
     const joinedHtml = readFileSync(joined, "utf8");
     assert.match(joinedHtml, /<p>Sources: night-3\.csv, night-1\.csv, night-2\.csv<\/p>/);
     assert.ok(!joinedHtml.includes(directory));
-    assert.equal(joinedHtml.replace(/<p>Sources: [^<]*<\/p>/, ""), readFileSync(single, "utf8").replace(/<p>Source: evening\.csv<\/p>/, ""));
+    // The 21:05–21:10 gap is where night-2 ends and night-3 begins (#41).
+    assert.match(joinedHtml, /<td>5 min 0 s<\/td><td>night-2\.csv → night-3\.csv<\/td><\/tr>/);
+    const withoutSources = joinedHtml.replace(/<p>Sources: [^<]*<\/p>/, "")
+      .replace('<th scope="col">Files</th>', "").replace("<td>night-2.csv → night-3.csv</td>", "");
+    assert.equal(withoutSources, readFileSync(single, "utf8").replace(/<p>Source: evening\.csv<\/p>/, ""));
   });
 });
 

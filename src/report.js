@@ -62,7 +62,13 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
-  const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}</tr>`).join("\n");
+  // A "Files" column only when the night was joined from several files.
+  const gapFiles = gaps.some((gap) => gap.beforeFile !== undefined || gap.afterFile !== undefined);
+  const filesCell = (gap) => {
+    const [before, after] = [gap.beforeFile, gap.afterFile].map((name) => (name === undefined ? "—" : fileName(name)));
+    return cell(before === after ? before : `${before} → ${after}`);
+  };
+  const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}${gapFiles ? filesCell(gap) : ""}</tr>`).join("\n");
   const summaryRows = summary({ sessions, windows, gaps, period })
     .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${prose(value)}</dd>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
@@ -113,7 +119,7 @@ ${sessions.length ? "" : "<p>No music sessions detected.</p>"}
 <h2>Recording gaps</h2>
 ${gaps.length ? `<div class="table-wrap"><table>
 <caption>Gaps between readings (nothing was recorded)</caption>
-<thead><tr><th scope="col">Last reading before</th><th scope="col">Next reading after</th><th scope="col">Missing</th></tr></thead>
+<thead><tr><th scope="col">Last reading before</th><th scope="col">Next reading after</th><th scope="col">Missing</th>${gapFiles ? '<th scope="col">Files</th>' : ""}</tr></thead>
 <tbody>${gapRows}</tbody>
 </table></div>` : "<p>No recording gaps.</p>"}
 <h2>15-minute windows</h2>

@@ -74,7 +74,10 @@ if (args.length < 2) {
     const windows = windowLevels(readings);
     const sessions = detectSessions(readings);
     writeFileSync(output, renderReport({
-      sessions, windows, gaps: readingGaps(readings), clockChanges: readingsClock(readings).changes,
+      sessions, windows, clockChanges: readingsClock(readings).changes,
+      // With several files, each gap names the file or files it falls in or between.
+      gaps: readingGaps(readings, files.length > 1
+        ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined),
       period: { first: readings[0].timestamp, last: readings.at(-1).timestamp },
       source: inputs.map((input) => basename(input)), calibrated: false,
     }));
