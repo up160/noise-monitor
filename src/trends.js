@@ -1,10 +1,12 @@
-import { hourLabel } from "./report.js";
+import { lateLabel } from "./report.js";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]);
 }
+
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 /** Per-night figures from detected sessions. */
 export function nightFigures(night) {
@@ -69,7 +71,7 @@ function barChart(title, labels, values, unit) {
  * Render a trend page. Nights are { name, file, sessions, gaps, period } or { name, error }, in
  * the order to show. Self-contained, with every value escaped.
  */
-export function renderTrends(nights, lateHour = 23) {
+export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const ordered = [...chronological(nights.filter((night) => night.error === undefined)), ...nights.filter((night) => night.error !== undefined)];
   const read = ordered.filter((night) => night.error === undefined).map((night) => ({ night, ...nightFigures(night) }));
@@ -113,7 +115,7 @@ export function renderTrends(nights, lateHour = 23) {
 <p><a href="index.html">Back to the list of nights</a></p>
 <div class="table-wrap"><table>
 <caption>Music per night</caption>
-<thead><tr><th scope="col">Night</th><th scope="col">Date</th><th scope="col">Music sessions</th><th scope="col">Music minutes</th><th scope="col">After ${escapeHtml(hourLabel(lateHour))}</th><th scope="col">Loudest LAeq dB(A)</th></tr></thead>
+<thead><tr><th scope="col">Night</th><th scope="col">Date</th><th scope="col">Music sessions</th><th scope="col">Music minutes</th><th scope="col">${escapeHtml(capital(lateLabel(lateHour, lateEndHour)))}</th><th scope="col">Loudest LAeq dB(A)</th></tr></thead>
 <tbody>
 ${rows}
 </tbody>

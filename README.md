@@ -15,7 +15,7 @@ No dependencies, Node 22 or later.
 ## Writing a report
 
 ```bash
-node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H]
+node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H] [--late-end-hour H]
 ```
 
 Give one readings file, or several when the recorder split a night across files: they are
@@ -37,8 +37,9 @@ If the readings contain a gap of four hours or more, the report opens with a war
 look like several nights; report each night from its own folder instead.
 
 `--late-hour H` (whole hour, 0 to 23, default 23) sets when a session starts counting as late
-night; late night always ends at 07:00, so 7 is refused. The summary and the index say
-"after HH:00" accordingly. Anywhere on the command line is fine, and `--late-hour=H` also works.
+night, and `--late-end-hour H` (default 7) when late night ends; the two must differ. The
+summary and the index say "after HH:00", or "between HH:00 and HH:00" when the end is not 07:00.
+Anywhere on the command line is fine, and `--late-hour=H` also works.
 
 For example, with the synthetic evening in the test fixtures:
 

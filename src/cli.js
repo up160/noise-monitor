@@ -55,28 +55,34 @@ function expandInputs(inputs) {
   });
 }
 
-/** Pull `--late-hour N` / `--late-hour=N` out of the arguments: { rest, lateHour } or { error }. */
+/** The hour options: option name, key, default. */
+const HOUR_OPTIONS = [["--late-hour", "lateHour", 23], ["--late-end-hour", "lateEndHour", 7]];
+
+/** Pull `--late-hour N` / `--late-end-hour N` (or `=N`) out of the arguments: { rest, lateHour, lateEndHour } or { error }. */
 function parseOptions(argv) {
   const rest = [];
-  let lateHour = 23;
+  const hours = Object.fromEntries(HOUR_OPTIONS.map(([, key, fallback]) => [key, fallback]));
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg !== "--late-hour" && !arg.startsWith("--late-hour=")) {
+    const option = HOUR_OPTIONS.find(([name]) => arg === name || arg.startsWith(`${name}=`));
+    if (!option) {
       rest.push(arg);
       continue;
     }
-    const text = arg === "--late-hour" ? argv[++index] : arg.slice("--late-hour=".length);
-    if (!/^\d{1,2}$/.test(text ?? "") || Number(text) > 23) return { error: "--late-hour must be a whole hour from 0 to 23" };
-    lateHour = Number(text);
-    // The late-night period always ends at 07:00, so it cannot also start then.
-    if (lateHour === 7) return { error: "--late-hour cannot be 7: late night ends at 07:00" };
+    const [name, key] = option;
+    const text = arg === name ? argv[++index] : arg.slice(name.length + 1);
+    if (!/^\d{1,2}$/.test(text ?? "") || Number(text) > 23) return { error: `${name} must be a whole hour from 0 to 23` };
+    hours[key] = Number(text);
   }
-  return { rest, lateHour };
+  if (hours.lateHour === hours.lateEndHour) {
+    return { error: `--late-hour and --late-end-hour must differ (both are ${hours.lateHour}); late night ends at 07:00 unless --late-end-hour is given` };
+  }
+  return { rest, ...hours };
 }
 
 const parsed = parseOptions(process.argv.slice(2));
 const args = parsed.rest ?? [];
-const lateHour = parsed.lateHour;
+const { lateHour, lateEndHour } = parsed;
 // One or more readings files or folders of them, then the report: a night may be split across
 // several files. A single parent folder of night folders instead writes one report per night
 // into the output folder.
@@ -93,7 +99,7 @@ if (parsed.error) {
   console.error(parsed.error);
   process.exitCode = 2;
 } else if (args.length < 2) {
-  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H]");
+  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H] [--late-end-hour H]");
   process.exitCode = 2;
 } else if (nights) {
   if (existsSync(output) && !isDirectory(output)) {
@@ -107,7 +113,7 @@ if (parsed.error) {
     const summaries = [];
     for (const night of nights) {
       try {
-        const { html, sessions, gaps, period } = buildNight(night.files, { lateHour });
+        const { html, sessions, gaps, period } = buildNight(night.files, { lateHour, lateEndHour });
         writeFileSync(join(output, `${night.name}.html`), html);
         summaries.push({ name: night.name, file: `${night.name}.html`, sessions, gaps, period });
       } catch (error) {
@@ -116,8 +122,8 @@ if (parsed.error) {
         process.exitCode = 1;
       }
     }
-    writeFileSync(join(output, "index.html"), renderIndex(summaries, lateHour));
-    writeFileSync(join(output, "trends.html"), renderTrends(summaries, lateHour));
+    writeFileSync(join(output, "index.html"), renderIndex(summaries, lateHour, lateEndHour));
+    writeFileSync(join(output, "trends.html"), renderTrends(summaries, lateHour, lateEndHour));
   }
 } else if (inputError) {
   console.error(inputError.message);
@@ -127,7 +133,7 @@ if (parsed.error) {
   process.exitCode = 2;
 } else {
   try {
-    writeFileSync(output, buildReport(inputs, { lateHour }));
+    writeFileSync(output, buildReport(inputs, { lateHour, lateEndHour }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
