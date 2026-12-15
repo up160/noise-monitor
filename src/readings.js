@@ -84,3 +84,22 @@ export function readingGaps(readings) {
   }
   return gaps;
 }
+
+/**
+ * Join the readings of one recording split across several files into time order. Files are
+ * ordered by their first reading, so they may be given in any order; files that overlap in
+ * time are an error naming both, never merged. Files without readings add nothing.
+ */
+export function mergeReadings(files) {
+  const ordered = files.filter((file) => file.readings.length)
+    .sort((a, b) => a.readings[0].epochSeconds - b.readings[0].epochSeconds);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const before = ordered[index - 1];
+    const after = ordered[index];
+    if (after.readings[0].epochSeconds <= before.readings.at(-1).epochSeconds) {
+      throw new Error(`${after.name} overlaps ${before.name}: its first reading ${after.readings[0].timestamp} `
+        + `is not after ${before.name}'s last reading ${before.readings.at(-1).timestamp}`);
+    }
+  }
+  return ordered.flatMap((file) => file.readings);
+}

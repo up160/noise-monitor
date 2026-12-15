@@ -15,8 +15,12 @@ No dependencies, Node 22 or later.
 ## Writing a report
 
 ```bash
-node src/cli.js <readings.csv> <out.html>
+node src/cli.js <readings.csv>... <out.html>
 ```
+
+Give one readings file, or several when the recorder split a night across files: they are
+joined in time order whatever order they are given in, the time between them is reported as
+a recording gap, and files that overlap in time are refused. The report lists every source.
 
 For example, with the synthetic evening in the test fixtures:
 
@@ -37,8 +41,8 @@ Exit codes:
 | Code | Meaning |
 | --- | --- |
 | 0 | Report written. |
-| 1 | The readings could not be read, are malformed or contain no rows, or the report could not be written. The reason (for a malformed row, `Line N: …`) is on stderr and no report is written. |
-| 2 | Usage error: not exactly two arguments, or the output would overwrite the input. |
+| 1 | The readings could not be read, are malformed, contain no rows or overlap another file, or the report could not be written. The reason (for a malformed row, `Line N: …`, prefixed by the file when there are several) is on stderr and no report is written. |
+| 2 | Usage error: fewer than two arguments, or the output would overwrite an input. |
 
 Write real output under `reports/`: the folder is git-ignored, so real readings and reports
 stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
