@@ -35,3 +35,7 @@ test("the index column names the late hour in force", () => {
   assert.match(renderIndex([night({})]), /After 23:00/);
   assert.match(renderIndex([night({})], 21), /After 21:00/);
 });
+
+test("the index and trends name the late window when it does not end at 07:00", () => {
+  assert.match(renderIndex([night({})], 21, 2), /Between 21:00 and 02:00/);
+});

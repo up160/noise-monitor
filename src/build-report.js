@@ -7,7 +7,7 @@ import { detectSessions } from "./sessions.js";
 import { renderReport } from "./report.js";
 
 /** Read the CSV files of one night and join them: { html, sessions, gaps, period }. Throws on bad input. */
-export function buildNight(inputs, { lateHour = 23 } = {}) {
+export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
   const files = inputs.map((input) => {
     try {
       return { name: input, readings: parseReadings(readFileSync(input, "utf8")) };
@@ -22,13 +22,14 @@ export function buildNight(inputs, { lateHour = 23 } = {}) {
   if (readings.length === 0) {
     throw new Error(`No readings: the ${inputs.length > 1 ? "files have headers" : "file has a header"} but no rows`);
   }
-  const sessions = detectSessions(readings, { lateNightStartHour: lateHour });
+  const sessions = detectSessions(readings, { lateNightStartHour: lateHour, lateNightEndHour: lateEndHour });
   const period = { first: readings[0].timestamp, last: readings.at(-1).timestamp };
   const gaps = readingGaps(readings, files.length > 1
     ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined);
   const html = renderReport({
     sessions,
     lateHour,
+    lateEndHour,
     windows: windowLevels(readings),
     clockChanges: readingsClock(readings).changes,
     // With several files, each gap names the file or files it falls in or between.
