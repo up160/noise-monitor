@@ -47,6 +47,7 @@ export function renderIndex(nights, lateHour = 23) {
 <body><main>
 <h1>Noise monitoring: nights</h1>
 <p class="notice">Levels are relative: readings come from an uncalibrated microphone.</p>
+<p><a href="trends.html">Trends across these nights</a></p>
 <div class="table-wrap"><table>
 <caption>One report per night</caption>
 <thead><tr><th scope="col">Night</th><th scope="col">First reading</th><th scope="col">Last reading</th><th scope="col">Music sessions</th><th scope="col">After ${hourLabel(lateHour)}</th><th scope="col">Loudest LAeq dB(A)</th><th scope="col">Note</th></tr></thead>

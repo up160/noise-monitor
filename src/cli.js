@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { renderIndex } from "./nights-index.js";
+import { renderTrends } from "./trends.js";
 import { buildNight, buildReport } from "./build-report.js";
 
 function isSameFile(input, output) {
@@ -113,6 +114,7 @@ if (parsed.error) {
       }
     }
     writeFileSync(join(output, "index.html"), renderIndex(summaries, lateHour));
+    writeFileSync(join(output, "trends.html"), renderTrends(summaries, lateHour));
   }
 } else if (inputError) {
   console.error(inputError.message);
