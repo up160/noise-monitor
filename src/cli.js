@@ -74,6 +74,9 @@ if (args.length < 2) {
   if (existsSync(output) && !isDirectory(output)) {
     console.error(`Output ${output} must be a folder when the input is a parent folder of nights`);
     process.exitCode = 2;
+  } else if (nights.some((night) => night.name.toLowerCase() === "index")) {
+    console.error("A night folder called \"index\" would clash with the index.html overview: rename it");
+    process.exitCode = 2;
   } else {
     mkdirSync(output, { recursive: true });
     const summaries = [];

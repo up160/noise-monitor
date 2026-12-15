@@ -84,3 +84,15 @@ test("a folder with no CSV files anywhere is still an error", () => {
     assert.match(result.stderr, /No CSV files/);
   });
 });
+
+test("a night folder called index is refused before anything is written", () => {
+  inTemp((directory) => {
+    mkdirSync(join(directory, "parent", "Index"), { recursive: true });
+    writeFileSync(join(directory, "parent", "Index", "a.csv"), evening);
+    const out = join(directory, "out");
+    const result = run([join(directory, "parent"), out]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /"index"/);
+    assert.ok(!existsSync(out));
+  });
+});

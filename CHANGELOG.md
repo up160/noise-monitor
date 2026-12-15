@@ -5,6 +5,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- A night folder called `index` is refused rather than overwritten by the index page (#50).
+
 - A parent folder of night folders writes one report per night (#44).
 - Parent-folder runs also write an index of the nights (#48).
 - Report warns when readings span more than one night (#46).
