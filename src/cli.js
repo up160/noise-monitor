@@ -1,10 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
-import { readingsClock } from "./local-time.js";
-import { mergeReadings, parseReadings, readingGaps } from "./readings.js";
-import { windowLevels } from "./windows.js";
-import { detectSessions } from "./sessions.js";
-import { renderReport } from "./report.js";
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { buildReport } from "./build-report.js";
 
 function isSameFile(input, output) {
   if (!existsSync(output)) return false;
@@ -17,19 +13,41 @@ function isSameFile(input, output) {
   }
 }
 
+const isDirectory = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
+const visible = (name) => !name.startsWith(".");
+
+/** The CSV files directly inside a folder, sorted by name, skipping hidden files. */
+function csvFiles(folder) {
+  return readdirSync(folder)
+    .filter((name) => visible(name) && /\.csv$/i.test(name))
+    .map((name) => join(folder, name))
+    .filter(isFile)
+    .sort();
+}
+
+/**
+ * A parent folder has no CSV files of its own but sub-folders that do: one night each. Returns
+ * [{ name, files }] sorted by name, or undefined if the input is not a parent folder.
+ */
+function nightFolders(input) {
+  if (!isDirectory(input) || csvFiles(input).length > 0) return undefined;
+  const nights = readdirSync(input)
+    .filter((name) => visible(name) && isDirectory(join(input, name)))
+    .sort()
+    .map((name) => ({ name, files: csvFiles(join(input, name)) }))
+    .filter((night) => night.files.length > 0);
+  return nights.length > 0 ? nights : undefined;
+}
+
 /**
  * Expand each folder argument to the CSV files directly inside it, sorted by name. Hidden files
  * (such as macOS "._" copies) and sub-folders are skipped; other arguments pass through as given.
  */
 function expandInputs(inputs) {
-  const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
   return inputs.flatMap((input) => {
     if (!existsSync(input) || !statSync(input).isDirectory()) return [input];
-    const files = readdirSync(input)
-      .filter((name) => !name.startsWith(".") && /\.csv$/i.test(name))
-      .map((name) => join(input, name))
-      .filter(isFile)
-      .sort();
+    const files = csvFiles(input);
     if (files.length === 0) throw new Error(`No CSV files in ${input}`);
     return files;
   });
@@ -37,18 +55,35 @@ function expandInputs(inputs) {
 
 const args = process.argv.slice(2);
 // One or more readings files or folders of them, then the report: a night may be split across
-// several files.
+// several files. A single parent folder of night folders instead writes one report per night
+// into the output folder.
 const output = args.at(-1);
+const nights = args.length === 2 ? nightFolders(args[0]) : undefined;
 let inputs = [];
 let inputError;
 try {
-  inputs = expandInputs(args.slice(0, -1));
+  if (!nights) inputs = expandInputs(args.slice(0, -1));
 } catch (error) {
   inputError = error;
 }
 if (args.length < 2) {
   console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html>");
   process.exitCode = 2;
+} else if (nights) {
+  if (existsSync(output) && !isDirectory(output)) {
+    console.error(`Output ${output} must be a folder when the input is a parent folder of nights`);
+    process.exitCode = 2;
+  } else {
+    mkdirSync(output, { recursive: true });
+    for (const night of nights) {
+      try {
+        writeFileSync(join(output, `${night.name}.html`), buildReport(night.files));
+      } catch (error) {
+        console.error(`${night.name}: ${error.message}`);
+        process.exitCode = 1;
+      }
+    }
+  }
 } else if (inputError) {
   console.error(inputError.message);
   process.exitCode = 1;
@@ -57,30 +92,7 @@ if (args.length < 2) {
   process.exitCode = 2;
 } else {
   try {
-    const files = inputs.map((input) => {
-      try {
-        return { name: input, readings: parseReadings(readFileSync(input, "utf8")) };
-      } catch (error) {
-        // With several inputs, say which file a "Line N" or read error belongs to.
-        if (inputs.length > 1) error.message = `${input}: ${error.message}`;
-        throw error;
-      }
-    });
-    const readings = mergeReadings(files);
-    // An empty report would read as a quiet night, so input without readings gets none.
-    if (readings.length === 0) {
-      throw new Error(`No readings: the ${inputs.length > 1 ? "files have headers" : "file has a header"} but no rows`);
-    }
-    const windows = windowLevels(readings);
-    const sessions = detectSessions(readings);
-    writeFileSync(output, renderReport({
-      sessions, windows, clockChanges: readingsClock(readings).changes,
-      // With several files, each gap names the file or files it falls in or between.
-      gaps: readingGaps(readings, files.length > 1
-        ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined),
-      period: { first: readings[0].timestamp, last: readings.at(-1).timestamp },
-      source: inputs.map((input) => basename(input)), calibrated: false,
-    }));
+    writeFileSync(output, buildReport(inputs));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
