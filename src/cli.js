@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { renderIndex } from "./nights-index.js";
 import { renderTrends } from "./trends.js";
 import { buildNight, buildReport } from "./build-report.js";
@@ -54,6 +54,9 @@ function expandInputs(inputs) {
     return files;
   });
 }
+
+/** An error message for the overview pages, which may be shown to others: file names without their folders. */
+const withoutFolders = (message, paths) => paths.reduce((text, path) => text.replaceAll(path, () => basename(path)), message);
 
 /** The hour options: option name, key, default. */
 const HOUR_OPTIONS = [["--late-hour", "lateHour", 23], ["--late-end-hour", "lateEndHour", 7]];
@@ -112,13 +115,20 @@ if (parsed.error) {
     mkdirSync(output, { recursive: true });
     const summaries = [];
     for (const night of nights) {
+      const report = join(output, `${night.name}.html`);
+      let built = false;
       try {
         const { html, sessions, gaps, period } = buildNight(night.files, { lateHour, lateEndHour });
-        writeFileSync(join(output, `${night.name}.html`), html);
+        built = true;
+        writeFileSync(report, html);
         summaries.push({ name: night.name, file: `${night.name}.html`, sessions, gaps, period });
       } catch (error) {
         console.error(`${night.name}: ${error.message}`);
-        summaries.push({ name: night.name, error: error.message });
+        const reason = withoutFolders(error.message, [...night.files, report]);
+        // With one input file, a "Line N" error does not say which file it is about.
+        const file = basename(night.files[0]);
+        const unnamed = !built && night.files.length === 1 && !reason.includes(file);
+        summaries.push({ name: night.name, error: unnamed ? `${file}: ${reason}` : reason });
         process.exitCode = 1;
       }
     }

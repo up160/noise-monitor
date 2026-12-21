@@ -242,3 +242,15 @@ test("CLI refuses a header-only file with exit 1 and writes no report", () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("recordings/ and reports/ are git-ignored, fixtures are not, and the documents name both folders", () => {
+  const ignored = (path) => spawnSync("git", ["check-ignore", "-q", path], { cwd: root }).status;
+  assert.equal(ignored("recordings/2026-12-01/x.csv"), 0);
+  assert.equal(ignored("reports/night.html"), 0);
+  assert.equal(ignored("test/fixtures/a-new-fixture.csv"), 1);
+  for (const [file, passage] of [["README.md", /Keep real readings[^]*?\n\n/], ["docs/spec.md", /## Data \/ Privacy[^]*?\n## /]]) {
+    const [text] = passage.exec(readFileSync(join(root, file), "utf8"));
+    assert.match(text, /`recordings\/`/, file);
+    assert.match(text, /`reports\/`/, file);
+  }
+});

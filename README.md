@@ -53,7 +53,8 @@ The readings file is a UTF-8 CSV (Excel's "CSV UTF-8" export is fine) with the h
 second, timestamps in ISO 8601 with an explicit offset, which may change at a clock change (see R1 in
 `docs/spec.md`). The report
 is a single self-contained HTML file: music sessions, recording gaps and 15-minute windows.
-It shows only the readings' file name, never their path.
+It shows only the readings' file name, never their path; the same goes for the overview pages
+when a night cannot be read.
 
 Exit codes:
 
@@ -63,8 +64,8 @@ Exit codes:
 | 1 | The readings could not be read, are malformed, contain no rows or overlap another file, or the report could not be written. The reason (for a malformed row, `Line N: …`, prefixed by the file when there are several) is on stderr and no report is written. |
 | 2 | Usage error: fewer than two arguments, or the output would overwrite an input. |
 
-Write real output under `reports/`: the folder is git-ignored, so real readings and reports
-stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
+Keep real readings under `recordings/` and write real output under `reports/`: both folders are
+git-ignored, so real readings and reports stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
 
 ## How this repo is built
 
