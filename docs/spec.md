@@ -37,7 +37,16 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   background floor (the background before the music or, where there is none, the background
   after it, as when music is already playing when recording starts or resumes after a long
   gap) plus sustained low-frequency energy, held long enough to count, with
-  short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
+  short gaps bridged. The background from before a session is kept for ten minutes after it
+  ends, and the lower of it and the recent background is used, so music that resumes after a
+  recording gap or a short pause is not mistaken for background. Where music has no background
+  before it (it is playing at the first reading, or at the first after a gap of more than ten
+  minutes, give or take up to 30 seconds of other sound with no quiet in it, or carries on from such music after a break too short to show the background), the
+  session found against the background after it replaces any louder parts found inside it. A
+  session with quiet before it keeps the result found against that quiet. A session with no
+  background before it may include background that was already playing, so its start is marked
+  uncertain, with the later start (if any) found by judging it only against earlier readings.
+  Each session has a start, end, duration, LAeq and LAmax.
 - **R4 Report.** Write a self-contained HTML report that opens with a summary (the recording period from first to last reading, time recorded,
   time missing across gaps, the number and total length of music sessions, how many run after
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any
@@ -46,7 +55,10 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   files, the file or files it falls in or between. It must state that levels are relative unless the
   readings come from a calibrated microphone, and state any clock change with the readings
   either side of it, and warn when a gap of four hours or more suggests the readings span
-  more than one night. Every time is shown in the offset in force at that moment, and "after
+  more than one night. It must also explain each uncertain start beside its session, give the longer times for a session that may
+  be only the loudest part of music that began after other sound but no quiet, say that
+  music throughout a recording would not be detected when no session was found, and list any
+  stretch after a long gap that stays raised with too little quiet to judge it against. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
 
 ## Acceptance Criteria

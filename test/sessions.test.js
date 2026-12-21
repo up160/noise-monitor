@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseReadings } from "../src/readings.js";
-import { detectSessions } from "../src/sessions.js";
+import { analyseSessions, detectSessions } from "../src/sessions.js";
 
 const quiet = { dba: 35, band63: 43, band125: 40 };
 const music = { dba: 55, band63: 64, band125: 61 };
@@ -68,7 +68,7 @@ test("empty input and music with no background on either side produce no session
 test("music already playing when recording starts is judged against the background after it", () => {
   assert.deepEqual(sequence([...repeat(1800, music), ...repeat(1800, quiet)]), [{
     start: "2026-10-23T19:00:00Z", end: "2026-10-23T19:30:00Z", durationSeconds: 1800,
-    laeq: 55, lamax: 55, lateNight: false,
+    laeq: 55, lamax: 55, lateNight: false, uncertainStart: { from: "recording start", laterStart: null },
   }]);
   // The same minimum length applies in reverse: 119 music seconds do not qualify.
   assert.deepEqual(sequence([...repeat(119, music), ...repeat(600, quiet)]), []);
@@ -253,4 +253,309 @@ test("all invalid options throw RangeError naming the option", () => {
     floorPercentile: 100, dbaMarginDb: -1, bandMarginDb: -1,
     maxBridgeSeconds: 0, maxReadingGapSeconds: 0, lateNightStartHour: 0, lateNightEndHour: 23,
   }), []);
+});
+
+// Synthetic nights whose true music times are known from how they are built (#65, #66).
+const loud = { dba: 65, band63: 74, band125: 71 };
+const soft = { dba: 45, band63: 53, band125: 50 };
+const speech = { dba: 50, band63: 45, band125: 42 };
+
+/**
+ * Build readings from [seconds, level] parts, where a null level is time not recorded. With
+ * `jitter`, every second moves by up to that many dB, repeatably.
+ */
+function night(start, parts, jitter = 0) {
+  let epoch = Date.parse(start) / 1000;
+  let seed = 1;
+  const readings = [];
+  for (const [seconds, level] of parts) {
+    for (let i = 0; i < seconds; i += 1, epoch += 1) {
+      seed = (seed * 48271) % 2147483647;
+      const shift = jitter * (2 * seed / 2147483647 - 1);
+      if (level) {
+        readings.push({
+          timestamp: new Date(epoch * 1000).toISOString().replace(".000Z", "+00:00"), epochSeconds: epoch,
+          dba: level.dba + shift, band63: level.band63 + shift, band125: level.band125 + shift,
+        });
+      }
+    }
+  }
+  return readings;
+}
+
+const clock = (sessions) => sessions.map(({ start, end }) => `${start.slice(11, 19)}-${end.slice(11, 19)}`);
+const lateCount = (sessions) => sessions.filter(({ lateNight }) => lateNight).length;
+const minutes = (count) => count * 60;
+
+test("#65 music after a one-minute gap is still music, and counts after 23:00", () => {
+  const sessions = detectSessions(night("2026-12-01T20:30:00Z", [
+    [minutes(30), quiet], [minutes(60), music], [60, null], [minutes(89), music],
+  ]));
+  assert.deepEqual(clock(sessions), ["21:00:00-22:00:00", "22:01:00-23:30:00"]);
+  assert.equal(lateCount(sessions), 1);
+});
+
+test("#65 two gaps in one evening of music give three sessions covering all of it", () => {
+  const sessions = detectSessions(night("2026-12-01T20:30:00Z", [
+    [minutes(30), quiet], [minutes(60), music], [60, null], [minutes(120), music], [60, null],
+    [minutes(60), music], [minutes(60), quiet],
+  ]));
+  assert.deepEqual(clock(sessions), ["21:00:00-22:00:00", "22:01:00-00:01:00", "00:02:00-01:02:00"]);
+  assert.equal(sessions.reduce((sum, { durationSeconds }) => sum + durationSeconds, 0), minutes(240));
+  assert.equal(lateCount(sessions), 2);
+});
+
+test("#65 a 40-second pause with speech over it does not hide the music that follows", () => {
+  const sessions = detectSessions(night("2026-12-01T20:30:00Z", [
+    [minutes(30), quiet], [minutes(60), music], [40, speech], [minutes(60), music],
+  ]));
+  assert.deepEqual(clock(sessions), ["21:00:00-22:00:00", "22:00:40-23:00:40"]);
+});
+
+test("#65 the background is kept across a gap as long as the floor window, but no longer", () => {
+  for (const [gap, expected] of [
+    [600, ["21:00:00-22:00:00", "22:10:00-23:10:00"]], [601, ["21:00:00-22:00:00"]],
+  ]) {
+    const sessions = detectSessions(night("2026-12-01T20:30:00Z", [
+      [minutes(30), quiet], [minutes(60), music], [gap, null], [minutes(60), music],
+    ]));
+    assert.deepEqual(clock(sessions), expected, `${gap} s gap`);
+  }
+});
+
+test("the evening and clock-change fixtures keep exactly their sessions and levels", () => {
+  for (const [name, expected] of Object.entries({
+    evening: [
+      ["2026-10-23T20:00:00+00:00", "2026-10-23T20:30:00+00:00", 1800, 55, 56.2, false],
+      ["2026-10-23T22:50:00+00:00", "2026-10-23T23:30:00+00:00", 2400, 55, 56.1, true],
+    ],
+    "autumn-back": [["2026-10-25T01:30:00+01:00", "2026-10-25T01:30:00+00:00", 3600, 55.1, 56.2, true]],
+    "spring-forward": [["2026-03-29T00:40:00+00:00", "2026-03-29T02:20:00+01:00", 2400, 55.1, 56.2, true]],
+  })) {
+    const sessions = detectSessions(parseReadings(readFileSync(new URL(`fixtures/${name}.csv`, import.meta.url), "utf8")));
+    assert.deepEqual(sessions.map(({ start, end, durationSeconds, laeq, lamax, lateNight }) => (
+      [start, end, durationSeconds, laeq, lamax, lateNight])), expected, name);
+  }
+});
+
+test("#66 music playing from the start that gets louder is one whole session", () => {
+  const [session, ...rest] = detectSessions(night("2026-12-01T20:00:00Z", [
+    [minutes(120), music], [minutes(5), loud], [minutes(60), music], [minutes(60), quiet],
+  ]));
+  assert.deepEqual(rest, []);
+  assert.deepEqual(clock([session]), ["20:00:00-23:05:00"]);
+  assert.equal(session.durationSeconds, minutes(185));
+  assert.equal(session.lamax, 65);
+  assert.equal(session.lateNight, true);
+});
+
+test("#66 the same holds where recording resumes after a gap longer than the floor window", () => {
+  const sessions = detectSessions(night("2026-12-01T19:00:00Z", [
+    [minutes(30), quiet], [minutes(30), null],
+    [minutes(120), music], [minutes(5), loud], [minutes(60), music], [minutes(60), quiet],
+  ]));
+  assert.deepEqual(clock(sessions), ["20:00:00-23:05:00"]);
+});
+
+test("#66 a session with quiet before it is unchanged, even when the quiet after it is quieter", () => {
+  // Against the quieter background afterwards the soft lead-in would count as music too.
+  const leadIn = { dba: 37, band63: 48, band125: 45 };
+  const quieter = { dba: 30, band63: 38, band125: 35 };
+  for (const opening of [
+    [[minutes(20), quiet]],
+    // Also when the recording opened with music shortly before that quiet.
+    [[minutes(10), music], [minutes(10), quiet]],
+  ]) {
+    const sessions = detectSessions(night("2026-12-01T20:00:00Z", [
+      ...opening, [minutes(10), leadIn], [minutes(60), music], [minutes(60), quieter],
+    ]));
+    assert.equal(clock(sessions).at(-1), "20:30:00-21:30:00");
+  }
+});
+
+test("known music is reported in full whatever its level, breaks and place in the recording", () => {
+  const second = {
+    steady: [[minutes(40), music]], louder: [[minutes(40), loud]], quieter: [[minutes(40), soft]],
+    "loud middle": [[minutes(20), music], [minutes(5), loud], [minutes(15), music]],
+  };
+  const wrong = [];
+  let checked = 0;
+  for (const jitter of [0, 2]) {
+    for (const [before, after] of [[true, true], [true, false], [false, true]]) {
+      for (const [shape, parts] of Object.entries(second)) {
+        for (const [filler, level] of [["missing", null], ["quiet", quiet], ["speech", speech]]) {
+          for (const gap of [5, 30, 31, 40, 60, 300, 600]) {
+            const lead = before ? minutes(30) : 0;
+            const start = Date.parse("2026-12-01T21:30:00Z") / 1000 + lead;
+            // The truth, from the construction: breaks of up to 30 s are bridged, longer ones split.
+            const truth = gap <= 30 ? [[0, minutes(100) + gap]]
+              : [[0, minutes(60)], [minutes(60) + gap, minutes(100) + gap]];
+            const sessions = detectSessions(night("2026-12-01T21:30:00Z", [
+              [lead, quiet], [minutes(60), music], [gap, level], ...parts, [after ? minutes(30) : 0, quiet],
+            ], jitter));
+            const found = sessions.map((s) => [Date.parse(s.start) / 1000 - start, Date.parse(s.end) / 1000 - start]);
+            checked += 1;
+            // Jitter can put the first or last seconds of music either side of a margin.
+            const matches = found.length === truth.length
+              && found.flat().every((edge, i) => Math.abs(edge - truth.flat()[i]) <= jitter);
+            if (!matches) {
+              wrong.push(`${before ? "quiet" : "none"} before, ${after ? "quiet" : "none"} after, ${shape}, `
+                + `${gap} s ${filler}, jitter ${jitter}: ${JSON.stringify(found)}, not ${JSON.stringify(truth)}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(checked, 504);
+  assert.deepEqual(wrong, []);
+});
+
+test("music through the autumn clock change survives a gap in the repeated hour", () => {
+  // 00:30 to 03:00 UTC on 25 October 2026: the UK clock goes from 02:00+01:00 back to 01:00+00:00.
+  const readings = night("2026-10-25T00:00:00Z", [
+    [minutes(30), quiet], [minutes(45), music], [60, null], [minutes(104), music],
+  ]).map((reading) => (reading.epochSeconds >= Date.parse("2026-10-25T01:00:00Z") / 1000 ? reading : {
+    ...reading,
+    timestamp: new Date((reading.epochSeconds + 3600) * 1000).toISOString().replace(".000Z", "+01:00"),
+  }));
+  const sessions = detectSessions(readings);
+  assert.deepEqual(sessions.map(({ start, end, durationSeconds, lateNight }) => [start, end, durationSeconds, lateNight]), [
+    ["2026-10-25T01:30:00+01:00", "2026-10-25T01:15:00+00:00", minutes(45), true],
+    ["2026-10-25T01:16:00+00:00", "2026-10-25T03:00:00+00:00", minutes(104), true],
+  ]);
+});
+
+test("nights without music report none, whatever their gaps, traffic and drift", () => {
+  const traffic = { dba: 60, band63: 66, band125: 63 };
+  const passing = Array.from({ length: 30 }, () => [[minutes(4), quiet], [20, traffic]]).flat();
+  // The background rises 12 dB over three hours, with a vehicle every ten minutes or so.
+  const drifting = Array.from({ length: 18 }, (_, i) => {
+    const rise = i * 12 / 17;
+    return [[minutes(10), { dba: 35 + rise, band63: 43 + rise, band125: 40 + rise }],
+      [20, { dba: 60 + rise, band63: 68 + rise, band125: 65 + rise }]];
+  }).flat();
+  for (const jitter of [0, 2]) {
+    for (const [name, parts] of Object.entries({
+      quiet: [[minutes(180), quiet]],
+      "quiet with gaps": [31, 60, 600, 601].flatMap((gap) => [[minutes(30), quiet], [gap, null]]).concat([[60, quiet]]),
+      "loud without bass": [[minutes(30), quiet], [minutes(60), speech], [60, null], [minutes(60), speech], [minutes(30), quiet]],
+      "passing traffic": passing,
+      "drifting background": drifting,
+    })) {
+      assert.deepEqual(detectSessions(night("2026-12-01T21:00:00Z", parts, jitter)), [], `${name}, jitter ${jitter}`);
+    }
+  }
+});
+
+test("#66 a break under a minute after a short opening still counts as quiet before a session", () => {
+  const leadIn = { dba: 37, band63: 48, band125: 45 };
+  const quieter = { dba: 30, band63: 38, band125: 35 };
+  assert.deepEqual(clock(detectSessions(night("2026-12-01T20:00:00Z", [
+    [minutes(3), music], [40, quiet], [minutes(10), leadIn], [minutes(60), music], [minutes(60), quieter],
+  ]))), ["20:00:00-20:03:00", "20:13:40-21:13:40"]);
+});
+
+const uncertain = (parts) => detectSessions(night("2026-12-01T20:00:00Z", parts))
+  .map(({ start, uncertainStart }) => [start.slice(11, 19), uncertainStart && [uncertainStart.from, uncertainStart.laterStart?.slice(11, 19) ?? null]]);
+
+test("a session whose start rests only on the quiet after it says so, with the stricter start", () => {
+  const louder = [[minutes(60), music], [minutes(5), loud], [minutes(30), music]];
+  // Raised from the first reading: the stricter rule counts only from the louder part.
+  assert.deepEqual(uncertain([...louder, [minutes(30), quiet]]), [["20:00:00", ["recording start", "21:00:00"]]]);
+  // Nothing louder inside it: the stricter rule would not count it at all.
+  assert.deepEqual(uncertain([[minutes(60), music], [minutes(30), quiet]]), [["20:00:00", ["recording start", null]]]);
+  // Raised when recording resumes after a gap longer than the floor window.
+  assert.deepEqual(uncertain([[minutes(30), quiet], [minutes(30), null], ...louder, [minutes(30), quiet]]),
+    [["21:00:00", ["gap", "22:00:00"]]]);
+  // Carrying on from such a stretch after a break too short to show the background.
+  assert.deepEqual(uncertain([[minutes(30), music], [60, null], ...louder, [minutes(30), quiet]]),
+    [["20:00:00", ["recording start", null]], ["20:31:00", ["short break", "21:31:00"]]]);
+});
+
+test("a session with quiet before it has no uncertain start", () => {
+  for (const parts of [
+    [[minutes(30), quiet], [minutes(60), music], [minutes(30), quiet]],
+    [[minutes(30), quiet], [minutes(60), music], [60, null], [minutes(60), loud]],
+  ]) {
+    assert.ok(detectSessions(night("2026-12-01T20:00:00Z", parts)).every((s) => !Object.hasOwn(s, "uncertainStart")));
+  }
+});
+
+test("raised levels after a long gap with no quiet of their own are listed, not counted", () => {
+  const unresolved = (parts, jitter) => {
+    const result = analyseSessions(night("2026-12-01T20:00:00Z", parts, jitter));
+    return result.unresolved.map(({ start, end, toEnd, partlyCounted }) => (
+      [start.slice(11, 19), end.slice(11, 19), toEnd, ...(partlyCounted ? ["partly counted"] : [])]));
+  };
+  for (const jitter of [0, 2]) {
+    const opening = [[minutes(30), quiet], [minutes(60), music], [minutes(20), null]];
+    assert.deepEqual(unresolved([...opening, [minutes(60), music]], jitter), [["21:50:00", "22:50:00", true]]);
+    assert.deepEqual(unresolved([[minutes(30), quiet], [minutes(20), null], [minutes(60), music]], jitter), [["20:50:00", "21:50:00", true]]);
+    // Up to a second long gap rather than to the end.
+    assert.deepEqual(unresolved([...opening, [minutes(60), music], [minutes(20), null], [minutes(30), quiet]], jitter),
+      [["21:50:00", "22:50:00", false]]);
+    // Every such stretch is listed, not only the first.
+    assert.deepEqual(unresolved([[minutes(30), quiet], [minutes(20), null], [minutes(30), music], [minutes(20), null], [minutes(30), music]], jitter),
+      [["20:50:00", "21:20:00", false], ["21:40:00", "22:10:00", true]]);
+    // A louder part is counted, but not the rest of the stretch.
+    assert.deepEqual(unresolved([...opening, [minutes(30), music], [minutes(5), loud], [minutes(30), music]], jitter),
+      [["21:50:00", "22:55:00", true, "partly counted"]]);
+    // Not worth a note when all but a few seconds were counted.
+    assert.deepEqual(unresolved([...opening, [20, soft], [minutes(60), music]], jitter), []);
+    // Music that was counted is never listed, however small a share of the stretch the quiet is.
+    for (const counted of [
+      [[minutes(5), quiet], [minutes(60), music]],
+      [[20, quiet], [minutes(60), music]],
+      [[minutes(5), music], [50, quiet], [minutes(60), music]],
+      [[minutes(60), music], [minutes(5), quiet]],
+      [[minutes(60), music], [20, quiet]],
+    ]) {
+      const parts = [[minutes(30), quiet], [minutes(20), null], ...counted];
+      assert.deepEqual(unresolved(parts, jitter), []);
+      assert.ok(detectSessions(night("2026-12-01T20:00:00Z", parts, jitter)).some((s) => s.durationSeconds >= minutes(60) - 5));
+    }
+    // Quiet afterwards settles it, a quiet stretch is not raised, and a short gap keeps the background.
+    assert.deepEqual(unresolved([...opening, [minutes(60), music], [minutes(30), quiet]], jitter), []);
+    assert.deepEqual(unresolved([...opening, [minutes(60), quiet]], jitter), []);
+    assert.deepEqual(unresolved([[minutes(30), quiet], [minutes(60), music], [600, null], [minutes(60), music]], jitter), []);
+  }
+});
+
+const nearbySpeech = { dba: 60, band63: 48, band125: 46 };
+const example = [[minutes(120), music], [minutes(5), loud], [minutes(60), music], [minutes(60), quiet]];
+
+test("#66 up to half a minute of other sound before the music does not cut it down", () => {
+  for (const jitter of [0, 2]) {
+    // With jitter, some of the other sound can have enough bass to join the session.
+    const whole = ({ durationSeconds: found }, lead) => found >= minutes(185) - 3 && found <= minutes(185) + (jitter && lead) + 3;
+    for (const lead of [1, 5, 30]) {
+      const [session, ...rest] = detectSessions(night("2026-12-01T20:00:00Z", [[lead, nearbySpeech], ...example], jitter));
+      assert.deepEqual(rest, []);
+      assert.ok(whole(session, lead), `${lead} s, jitter ${jitter}: ${session.durationSeconds}`);
+      assert.equal(session.lateNight, true);
+      assert.equal(session.uncertainStart.from, "recording start");
+    }
+    const [resumed] = detectSessions(night("2026-12-01T19:00:00Z", [[minutes(30), quiet], [minutes(20), null], [5, nearbySpeech], ...example], jitter));
+    assert.ok(whole(resumed, 5), `resumed, jitter ${jitter}: ${resumed.durationSeconds}`);
+    assert.equal(resumed.uncertainStart.from, "gap");
+  }
+});
+
+test("after longer other sound the louder part is kept, with the times the music may have run", () => {
+  const [session, ...rest] = detectSessions(night("2026-12-01T20:00:00Z", [[minutes(5), nearbySpeech], ...example]));
+  assert.deepEqual(rest, []);
+  assert.deepEqual(clock([session]), ["22:05:00-22:10:00"]);
+  assert.deepEqual(clock([session.mayRun]), ["20:05:00-23:10:00"]);
+  // Never where there was quiet before the session.
+  const sure = detectSessions(night("2026-12-01T20:00:00Z", [[minutes(5), quiet], ...example]));
+  assert.ok(sure.every((s) => !Object.hasOwn(s, "mayRun") && !Object.hasOwn(s, "uncertainStart")));
+});
+
+test("#66 a few seconds of quiet before a soft lead-in still count as quiet before the session", () => {
+  const leadIn = { dba: 37, band63: 48, band125: 45 };
+  const quieter = { dba: 30, band63: 38, band125: 35 };
+  assert.deepEqual(clock(detectSessions(night("2026-12-01T20:00:00Z", [
+    [20, quiet], [minutes(10), leadIn], [minutes(60), music], [minutes(60), quieter],
+  ]))), ["20:10:20-21:10:20"]);
 });

@@ -214,6 +214,60 @@ test("CLI read, parse and write failures exit 1 with their reason on stderr", ()
   }
 });
 
+test("an uncertain start is explained beside its session, with the later start", () => {
+  const laterStart = "2026-10-23T20:20:00+00:00";
+  const text = (uncertainStart) => {
+    const html = render({ sessions: [{ ...session, uncertainStart }] });
+    return html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>")).replace(/<[^>]+>/g, "");
+  };
+  assert.ok(text({ from: "recording start", laterStart }).endsWith("Start uncertain: the level was already raised when recording began. "
+    + `Judged only against the levels before it, this session would start at ${laterStart}.`));
+  assert.ok(text({ from: "gap", laterStart: null }).endsWith("Start uncertain: the level was already raised when recording resumed after a gap. "
+    + "Judged only against the levels before it, this session would not be counted."));
+  assert.match(text({ from: "short break", laterStart }), /Start uncertain: it carries on from an earlier uncertain session, with too little quiet between them\./);
+  assert.doesNotMatch(render(), /uncertain|May be longer/);
+  const mayRun = { start: "2026-10-23T19:00:00+00:00", end: "2026-10-23T21:00:00+00:00" };
+  assert.ok(render({ sessions: [{ ...session, mayRun }] }).replace(/<[^>]+>/g, "")
+    .includes(`May be longer: judged against the quiet after it, this session would run from ${mayRun.start} to ${mayRun.end}.`));
+  assert.ok(!render({ sessions: [{ ...session, uncertainStart: { from: "gap", laterStart: "<b>" } }] }).includes("<b>"));
+});
+
+test("a night without sessions, and raised levels that could not be judged, each get one sentence", () => {
+  const whole = /If music played through the whole recording, with no quiet part to compare it with, it would not be detected\./;
+  assert.match(render({ sessions: [] }), whole);
+  assert.doesNotMatch(render(), whole);
+  const stretch = { start: "2026-10-23T22:00:00+00:00", end: "2026-10-23T23:00:00+00:00", toEnd: true };
+  const plain = (unresolved) => render({ unresolved }).replace(/<[^>]+>/g, "");
+  assert.ok(plain([stretch]).includes(`Possible music not counted: the level was raised from ${stretch.start}, when recording resumed after a long gap, `
+    + "to the end of the recording, with too little quiet to compare it with."));
+  assert.ok(plain([{ ...stretch, partlyCounted: true }]).includes("too little quiet to compare it with. Only the louder parts listed below were counted."));
+  assert.ok(plain([{ ...stretch, toEnd: false }]).includes(`to ${stretch.end}, when the next long gap began, with too little quiet`));
+  assert.doesNotMatch(render(), /Possible music/);
+});
+
+test("the CLI report carries the uncertainty notes through from the readings", () => {
+  const directory = mkdtempSync(join(tmpdir(), "noise-monitor-uncertain-"));
+  try {
+    const rows = ["timestamp,dba,band63,band125"];
+    let time = Date.parse("2026-12-01T20:00:00Z");
+    for (const [seconds, levels] of [
+      [1200, "55,64,61"], [300, "65,74,71"], [1200, "35,43,40"], [1200, null], [600, "55,64,61"],
+    ]) {
+      for (let i = 0; i < seconds; i += 1, time += 1000) {
+        if (levels) rows.push(`${new Date(time).toISOString().replace(".000Z", "+00:00")},${levels}`);
+      }
+    }
+    writeFileSync(join(directory, "in.csv"), `${rows.join("\n")}\n`);
+    const result = spawnSync(process.execPath, [cli, join(directory, "in.csv"), join(directory, "out.html")], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const text = readFileSync(join(directory, "out.html"), "utf8").replace(/<[^>]+>/g, "");
+    assert.match(text, /already raised when recording began\. Judged only against the levels before it, this session would start at 2026-12-01T20:20:00\+00:00\./);
+    assert.match(text, /the level was raised from 2026-12-01T21:05:00\+00:00, when recording resumed after a long gap, to the end of the recording/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("README documents the CLI usage line and exit codes it actually uses", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const usage = spawnSync(process.execPath, [cli], { encoding: "utf8", cwd: root }).stderr.trim();
