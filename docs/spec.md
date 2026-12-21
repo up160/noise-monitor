@@ -37,7 +37,13 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   background floor (the background before the music or, where there is none, the background
   after it, as when music is already playing when recording starts or resumes after a long
   gap) plus sustained low-frequency energy, held long enough to count, with
-  short gaps bridged. Each session has a start, end, duration, LAeq and LAmax.
+  short gaps bridged. The background from before a session is kept for ten minutes after it
+  ends, and the lower of it and the recent background is used, so music that resumes after a
+  recording gap or a short pause is not mistaken for background. Where music has no background
+  before it (it is playing at the first reading, or at the first after a gap of more than ten
+  minutes, or carries on from such music after a break too short to show the background), the
+  session found against the background after it replaces any louder parts found inside it. A
+  session with quiet before it keeps the result found against that quiet. Each session has a start, end, duration, LAeq and LAmax.
 - **R4 Report.** Write a self-contained HTML report that opens with a summary (the recording period from first to last reading, time recorded,
   time missing across gaps, the number and total length of music sessions, how many run after
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any

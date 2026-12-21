@@ -60,14 +60,21 @@ export function detectSessions(readings, options = {}) {
   const nightEnd = lateNightEndHour * 3600 + (lateNightEndHour <= lateNightStartHour ? 86400 : 0);
   const keys = ["dba", "band63", "band125"];
 
-  /** Index ranges of qualifying music runs, each judged against the readings before it. */
+  /** Qualifying music runs as { first, last, floor }, each judged against the readings before it. */
   function musicRuns(series) {
     const pool = [];
     const sorted = keys.map(() => []);
     const runs = [];
     let candidate;
+    // The latest run's floor outlives it by floorWindowSeconds. A long run empties the pool, so
+    // without this, music resuming after a gap or pause would become its own background.
+    let kept;
     const closeCandidate = () => {
-      if (candidate.musicCount >= minMusicSeconds) runs.push([candidate.firstMusic, candidate.lastMusic]);
+      if (candidate.musicCount >= minMusicSeconds) {
+        const { firstMusic: first, lastMusic: last, heldFloor: floor } = candidate;
+        runs.push({ first, last, floor });
+        kept = { floor, epochSeconds: series[last].epochSeconds };
+      }
       candidate = undefined;
     };
 
@@ -82,8 +89,10 @@ export function detectSessions(readings, options = {}) {
         || time - series[candidate.lastMusic].epochSeconds - 1 > maxBridgeSeconds)) {
         closeCandidate();
       }
+      if (kept && time - kept.epochSeconds - 1 > floorWindowSeconds) kept = undefined;
       const rank = Math.ceil(pool.length * floorPercentile / 100) - 1;
-      const floor = candidate ? candidate.heldFloor : pool.length ? sorted.map((values) => values[rank]) : null;
+      let floor = candidate ? candidate.heldFloor : pool.length ? sorted.map((values) => values[rank]) : null;
+      if (!candidate && kept) floor = floor ? floor.map((level, i) => Math.min(level, kept.floor[i])) : kept.floor;
       const music = floor && reading.dba >= floor[0] + dbaMarginDb
         && (reading.band63 >= floor[1] + bandMarginDb || reading.band125 >= floor[2] + bandMarginDb);
       if (music) {
@@ -99,7 +108,7 @@ export function detectSessions(readings, options = {}) {
     return runs;
   }
 
-  function session([firstMusic, lastMusic]) {
+  function session({ first: firstMusic, last: lastMusic }) {
     const start = readings[firstMusic].epochSeconds;
     const end = readings[lastMusic].epochSeconds + 1;
     const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
@@ -119,12 +128,30 @@ export function detectSessions(readings, options = {}) {
   const forward = musicRuns(readings);
   // Music already playing when the recording starts, or resumes after a long gap, has no
   // background before it. Scanning the readings in reverse judges it against the background
-  // after it instead. Reverse runs that touch a forward run are dropped, so every forward
-  // session is kept exactly as detected.
-  const last = readings.length - 1;
+  // after it instead.
+  const final = readings.length - 1;
   const mirrored = readings.map(({ epochSeconds, dba, band63, band125 }) => ({ epochSeconds: -epochSeconds, dba, band63, band125 }))
     .reverse();
-  const backward = musicRuns(mirrored).map(([first, final]) => [last - final, last - first])
-    .filter(([first, final]) => forward.every(([start, end]) => final < start || first > end));
-  return [...forward, ...backward].sort((a, b) => a[0] - b[0]).map(session);
+  const backward = musicRuns(mirrored).reverse()
+    .map(({ first, last, floor }) => ({ first: final - last, last: final - first, floor }));
+
+  const missingBefore = (index, earlier) => readings[index].epochSeconds - readings[earlier].epochSeconds - 1;
+  let sessions = forward;
+  let opening; // the latest accepted reverse run with no background before it
+  for (const run of backward) {
+    const touching = sessions.filter(({ first, last }) => last >= run.first && first <= run.last);
+    const opens = run.first === 0 || missingBefore(run.first, run.first - 1) > floorWindowSeconds;
+    // Music carrying on soon after such a run still has no background before it, unless the
+    // break held enough quiet to set the forward scan's floor.
+    const continues = !opens && opening && missingBefore(run.first, opening.last) <= floorWindowSeconds
+      && readings.slice(opening.last + 1, run.first).filter(({ dba }) => dba < run.floor[0] + dbaMarginDb).length
+        < floorWindowSeconds * floorPercentile / 100;
+    // With no background before it, the forward scan sees only the louder parts of the music:
+    // the reverse run replaces those fragments. Otherwise forward runs are kept as detected.
+    const replaces = (opens || continues) && touching.every(({ first, last }) => first >= run.first && last <= run.last);
+    if (touching.length && !replaces) continue;
+    sessions = [...sessions.filter((other) => !touching.includes(other)), run];
+    if (opens || continues) opening = run;
+  }
+  return sessions.sort((a, b) => a.first - b.first).map(session);
 }

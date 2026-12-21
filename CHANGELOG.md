@@ -5,6 +5,9 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- Music that resumes after a recording gap or short pause is no longer missed (#65).
+- Music playing when recording starts is reported whole, not cut to its loudest part (#66).
+
 - `--late-end-hour` sets the end of late night in the CLI (#60).
 
 - Trend charts use a date axis from each night's first reading (#58).
