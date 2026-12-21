@@ -22,8 +22,10 @@ export function detectSessions(readings, options) {
  * { sessions, unresolved }. A session with no background before it has `uncertainStart`:
  * { from: "recording start" | "gap" | "short break", laterStart }, where laterStart is where the
  * session would start if judged only against earlier readings (null if it would not be found).
- * `unresolved` lists stretches { start, end, toEnd } after a long gap that are raised throughout
- * against the background before the gap, but have no quiet of their own to be judged against.
+ * `mayRun`: { start, end } marks one that may be only the loudest part of longer music, because
+ * other sound but no quiet came before it. `unresolved` lists stretches { start, end, toEnd,
+ * partlyCounted } after a long gap that are raised throughout against the last known background,
+ * but have too little quiet of their own to be judged against.
  */
 export function analyseSessions(readings, options = {}) {
   if (options === null || typeof options !== "object") {
@@ -120,7 +122,7 @@ export function analyseSessions(readings, options = {}) {
     return runs;
   }
 
-  function session({ first: firstMusic, last: lastMusic, uncertain }) {
+  function session({ first: firstMusic, last: lastMusic, uncertain, wider }) {
     const start = readings[firstMusic].epochSeconds;
     const end = readings[lastMusic].epochSeconds + 1;
     const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
@@ -137,6 +139,9 @@ export function analyseSessions(readings, options = {}) {
       ...(uncertain && { uncertainStart: {
         from: uncertain.from, laterStart: uncertain.later === undefined ? null : format(readings[uncertain.later].epochSeconds),
       } }),
+      ...(wider && { mayRun: {
+        start: format(readings[wider.first].epochSeconds), end: format(readings[wider.last].epochSeconds + 1),
+      } }),
     };
   }
 
@@ -151,25 +156,39 @@ export function analyseSessions(readings, options = {}) {
     .map(({ first, last, floor }) => ({ first: final - last, last: final - first, floor }));
 
   const missingBefore = (index, earlier) => readings[index].epochSeconds - readings[earlier].epochSeconds - 1;
+  // The first reading of each stretch that follows a gap longer than the floor window.
+  const starts = readings.map((_, index) => index)
+    .filter((index) => index > 0 && missingBefore(index, index - 1) > floorWindowSeconds);
   let sessions = forward;
   let opening; // the latest accepted reverse run with no background before it
   for (const run of backward) {
     const touching = sessions.filter(({ first, last }) => last >= run.first && first <= run.last);
-    const opens = run.first === 0 || missingBefore(run.first, run.first - 1) > floorWindowSeconds;
+    const isQuiet = ({ dba }) => dba < run.floor[0] + dbaMarginDb;
+    // Other sound short enough to be bridged, with no quiet in it, is not a background either.
+    const stretch = starts.findLast((start) => start <= run.first) ?? 0;
+    const opens = readings[run.first].epochSeconds - readings[stretch].epochSeconds <= maxBridgeSeconds
+      && !readings.slice(stretch, run.first).some(isQuiet);
     // Music carrying on soon after such a run still has no background before it, unless the
     // break held enough quiet, as a share of the readings then in the window, to set the floor.
     const windowStart = readings[run.first].epochSeconds - floorWindowSeconds;
     const recent = readings.slice(0, run.first).filter(({ epochSeconds }) => epochSeconds >= windowStart);
-    const quiet = opening ? readings.slice(opening.last + 1, run.first).filter(({ dba }) => dba < run.floor[0] + dbaMarginDb).length : 0;
+    const quiet = opening ? readings.slice(opening.last + 1, run.first).filter(isQuiet).length : 0;
     const continues = !opens && opening && missingBefore(run.first, opening.last) <= floorWindowSeconds
       && (quiet === 0 || quiet < recent.length * floorPercentile / 100);
     // With no background before it, the forward scan sees only the louder parts of the music:
     // the reverse run replaces those fragments. Otherwise forward runs are kept as detected.
-    const replaces = (opens || continues) && touching.every(({ first, last }) => first >= run.first && last <= run.last);
-    if (touching.length && !replaces) continue;
+    const contains = touching.every(({ first, last }) => first >= run.first && last <= run.last);
+    if (touching.length && !((opens || continues) && contains)) {
+      // Longer other sound may be a background, so the forward result stands. If no quiet came
+      // before it, though, it may be only the loudest part, so keep the wider result to report.
+      const unsure = contains && !recent.filter(({ epochSeconds }) => epochSeconds >= readings[stretch].epochSeconds).some(isQuiet)
+        && touching.every(({ first }) => readings[first].epochSeconds - readings[run.first].epochSeconds > maxBridgeSeconds);
+      if (unsure) touching.forEach((other) => { other.wider = run; });
+      continue;
+    }
     const later = touching.length ? Math.min(...touching.map(({ first }) => first)) : undefined;
     if ((opens || continues) && later !== run.first) {
-      run.uncertain = { from: continues ? "short break" : run.first === 0 ? "recording start" : "gap", later };
+      run.uncertain = { from: continues ? "short break" : stretch === 0 ? "recording start" : "gap", later };
     }
     sessions = [...sessions.filter((other) => !touching.includes(other)), run];
     if (opens || continues) opening = run;
@@ -180,22 +199,32 @@ export function analyseSessions(readings, options = {}) {
   // up to the next long gap is raised against it throughout, say so rather than stay silent.
   const lowLevels = (some) => keys.map((key) => some.map((reading) => reading[key]).sort((a, b) => a - b)[
     Math.ceil(some.length * floorPercentile / 100) - 1]);
-  const starts = readings.map((_, index) => index)
-    .filter((index) => index > 0 && missingBefore(index, index - 1) > floorWindowSeconds);
-  const unresolved = starts.flatMap((start, i) => {
+  const raisedOver = (levels, old) => levels[0] >= old[0] + dbaMarginDb
+    && (levels[1] >= old[1] + bandMarginDb || levels[2] >= old[2] + bandMarginDb);
+  const unresolved = [];
+  let carried; // the background before a stretch that could not be judged, still the last one known
+  starts.forEach((start, i) => {
     const end = starts[i + 1] ?? readings.length;
-    const windowStart = readings[start - 1].epochSeconds - floorWindowSeconds;
-    const before = lowLevels(readings.slice(0, start).filter(({ epochSeconds }) => epochSeconds >= windowStart));
-    const recentRun = sessions.findLast(({ last }) => last < start && readings[last].epochSeconds >= windowStart);
-    const old = recentRun ? before.map((level, k) => Math.min(level, recentRun.floor[k])) : before;
-    const now = lowLevels(readings.slice(start, end));
-    const raised = end - start >= minMusicSeconds && now[0] >= old[0] + dbaMarginDb
-      && (now[1] >= old[1] + bandMarginDb || now[2] >= old[2] + bandMarginDb);
-    // A session found against the quiet after it already covers the stretch.
-    const covered = sessions.some(({ first, uncertain }) => first === start && uncertain);
-    return raised && !covered ? [{
-      start: format(readings[start].epochSeconds), end: format(readings[end - 1].epochSeconds + 1), toEnd: end === readings.length,
-    }] : [];
+    let old = carried;
+    if (!old) {
+      const windowStart = readings[start - 1].epochSeconds - floorWindowSeconds;
+      const recentRun = sessions.findLast(({ last }) => last < start && readings[last].epochSeconds >= windowStart);
+      old = lowLevels(readings.slice(0, start).filter(({ epochSeconds }) => epochSeconds >= windowStart));
+      if (recentRun) old = old.map((level, k) => Math.min(level, recentRun.floor[k]));
+    }
+    const inside = sessions.filter(({ first }) => first >= start && first < end);
+    // A session judged against real quiet settles the stretch; one judged against a level that is
+    // itself raised is only a louder part of it.
+    const judged = inside.some(({ floor }) => !raisedOver(floor, old));
+    const unjudged = !judged && raisedOver(lowLevels(readings.slice(start, end)), old);
+    carried = unjudged ? old : undefined;
+    const counted = inside.reduce((total, { first, last }) => total + last - first + 1, 0);
+    if (unjudged && end - start - counted >= minMusicSeconds) {
+      unresolved.push({
+        start: format(readings[start].epochSeconds), end: format(readings[end - 1].epochSeconds + 1),
+        toEnd: end === readings.length, partlyCounted: inside.length > 0,
+      });
+    }
   });
   return { sessions: sessions.map(session), unresolved };
 }

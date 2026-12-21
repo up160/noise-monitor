@@ -225,7 +225,10 @@ test("an uncertain start is explained beside its session, with the later start",
   assert.ok(text({ from: "gap", laterStart: null }).endsWith("Start uncertain: the level was already raised when recording resumed after a gap. "
     + "Judged only against the levels before it, this session would not be counted."));
   assert.match(text({ from: "short break", laterStart }), /Start uncertain: it carries on from an earlier uncertain session, with too little quiet between them\./);
-  assert.doesNotMatch(render(), /uncertain/);
+  assert.doesNotMatch(render(), /uncertain|May be longer/);
+  const mayRun = { start: "2026-10-23T19:00:00+00:00", end: "2026-10-23T21:00:00+00:00" };
+  assert.ok(render({ sessions: [{ ...session, mayRun }] }).replace(/<[^>]+>/g, "")
+    .includes(`May be longer: judged against the quiet after it, this session would run from ${mayRun.start} to ${mayRun.end}.`));
   assert.ok(!render({ sessions: [{ ...session, uncertainStart: { from: "gap", laterStart: "<b>" } }] }).includes("<b>"));
 });
 
@@ -236,8 +239,9 @@ test("a night without sessions, and raised levels that could not be judged, each
   const stretch = { start: "2026-10-23T22:00:00+00:00", end: "2026-10-23T23:00:00+00:00", toEnd: true };
   const plain = (unresolved) => render({ unresolved }).replace(/<[^>]+>/g, "");
   assert.ok(plain([stretch]).includes(`Possible music not counted: the level was raised from ${stretch.start}, when recording resumed after a long gap, `
-    + "to the end of the recording, with no quiet to compare it with."));
-  assert.ok(plain([{ ...stretch, toEnd: false }]).includes(`to ${stretch.end}, when the next long gap began, with no quiet`));
+    + "to the end of the recording, with too little quiet to compare it with."));
+  assert.ok(plain([{ ...stretch, partlyCounted: true }]).includes("too little quiet to compare it with. Only the louder parts listed below were counted."));
+  assert.ok(plain([{ ...stretch, toEnd: false }]).includes(`to ${stretch.end}, when the next long gap began, with too little quiet`));
   assert.doesNotMatch(render(), /Possible music/);
 });
 

@@ -485,7 +485,8 @@ test("a session with quiet before it has no uncertain start", () => {
 test("raised levels after a long gap with no quiet of their own are listed, not counted", () => {
   const unresolved = (parts, jitter) => {
     const result = analyseSessions(night("2026-12-01T20:00:00Z", parts, jitter));
-    return result.unresolved.map(({ start, end, toEnd }) => [start.slice(11, 19), end.slice(11, 19), toEnd]);
+    return result.unresolved.map(({ start, end, toEnd, partlyCounted }) => (
+      [start.slice(11, 19), end.slice(11, 19), toEnd, ...(partlyCounted ? ["partly counted"] : [])]));
   };
   for (const jitter of [0, 2]) {
     const opening = [[minutes(30), quiet], [minutes(60), music], [minutes(20), null]];
@@ -494,9 +495,67 @@ test("raised levels after a long gap with no quiet of their own are listed, not 
     // Up to a second long gap rather than to the end.
     assert.deepEqual(unresolved([...opening, [minutes(60), music], [minutes(20), null], [minutes(30), quiet]], jitter),
       [["21:50:00", "22:50:00", false]]);
+    // Every such stretch is listed, not only the first.
+    assert.deepEqual(unresolved([[minutes(30), quiet], [minutes(20), null], [minutes(30), music], [minutes(20), null], [minutes(30), music]], jitter),
+      [["20:50:00", "21:20:00", false], ["21:40:00", "22:10:00", true]]);
+    // A louder part is counted, but not the rest of the stretch.
+    assert.deepEqual(unresolved([...opening, [minutes(30), music], [minutes(5), loud], [minutes(30), music]], jitter),
+      [["21:50:00", "22:55:00", true, "partly counted"]]);
+    // Not worth a note when all but a few seconds were counted.
+    assert.deepEqual(unresolved([...opening, [20, soft], [minutes(60), music]], jitter), []);
+    // Music that was counted is never listed, however small a share of the stretch the quiet is.
+    for (const counted of [
+      [[minutes(5), quiet], [minutes(60), music]],
+      [[20, quiet], [minutes(60), music]],
+      [[minutes(5), music], [50, quiet], [minutes(60), music]],
+      [[minutes(60), music], [minutes(5), quiet]],
+      [[minutes(60), music], [20, quiet]],
+    ]) {
+      const parts = [[minutes(30), quiet], [minutes(20), null], ...counted];
+      assert.deepEqual(unresolved(parts, jitter), []);
+      assert.ok(detectSessions(night("2026-12-01T20:00:00Z", parts, jitter)).some((s) => s.durationSeconds >= minutes(60) - 5));
+    }
     // Quiet afterwards settles it, a quiet stretch is not raised, and a short gap keeps the background.
     assert.deepEqual(unresolved([...opening, [minutes(60), music], [minutes(30), quiet]], jitter), []);
     assert.deepEqual(unresolved([...opening, [minutes(60), quiet]], jitter), []);
     assert.deepEqual(unresolved([[minutes(30), quiet], [minutes(60), music], [600, null], [minutes(60), music]], jitter), []);
   }
+});
+
+const nearbySpeech = { dba: 60, band63: 48, band125: 46 };
+const example = [[minutes(120), music], [minutes(5), loud], [minutes(60), music], [minutes(60), quiet]];
+
+test("#66 up to half a minute of other sound before the music does not cut it down", () => {
+  for (const jitter of [0, 2]) {
+    // With jitter, some of the other sound can have enough bass to join the session.
+    const whole = ({ durationSeconds: found }, lead) => found >= minutes(185) - 3 && found <= minutes(185) + (jitter && lead) + 3;
+    for (const lead of [1, 5, 30]) {
+      const [session, ...rest] = detectSessions(night("2026-12-01T20:00:00Z", [[lead, nearbySpeech], ...example], jitter));
+      assert.deepEqual(rest, []);
+      assert.ok(whole(session, lead), `${lead} s, jitter ${jitter}: ${session.durationSeconds}`);
+      assert.equal(session.lateNight, true);
+      assert.equal(session.uncertainStart.from, "recording start");
+    }
+    const [resumed] = detectSessions(night("2026-12-01T19:00:00Z", [[minutes(30), quiet], [minutes(20), null], [5, nearbySpeech], ...example], jitter));
+    assert.ok(whole(resumed, 5), `resumed, jitter ${jitter}: ${resumed.durationSeconds}`);
+    assert.equal(resumed.uncertainStart.from, "gap");
+  }
+});
+
+test("after longer other sound the louder part is kept, with the times the music may have run", () => {
+  const [session, ...rest] = detectSessions(night("2026-12-01T20:00:00Z", [[minutes(5), nearbySpeech], ...example]));
+  assert.deepEqual(rest, []);
+  assert.deepEqual(clock([session]), ["22:05:00-22:10:00"]);
+  assert.deepEqual(clock([session.mayRun]), ["20:05:00-23:10:00"]);
+  // Never where there was quiet before the session.
+  const sure = detectSessions(night("2026-12-01T20:00:00Z", [[minutes(5), quiet], ...example]));
+  assert.ok(sure.every((s) => !Object.hasOwn(s, "mayRun") && !Object.hasOwn(s, "uncertainStart")));
+});
+
+test("#66 a few seconds of quiet before a soft lead-in still count as quiet before the session", () => {
+  const leadIn = { dba: 37, band63: 48, band125: 45 };
+  const quieter = { dba: 30, band63: 38, band125: 35 };
+  assert.deepEqual(clock(detectSessions(night("2026-12-01T20:00:00Z", [
+    [20, quiet], [minutes(10), leadIn], [minutes(60), music], [minutes(60), quieter],
+  ]))), ["20:10:20-21:10:20"]);
 });

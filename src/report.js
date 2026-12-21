@@ -73,6 +73,9 @@ function uncertainNote({ from, laterStart }) {
     + `${laterStart === null ? "not be counted" : `start at ${laterStart}`}.`;
 }
 
+const widerNote = ({ start, end }) => (
+  `May be longer: judged against the quiet after it, this session would run from ${start} to ${end}.`);
+
 /** Render a self-contained report with escaped text, no external resources and no source path. */
 export function renderReport({ sessions, unresolved = [], windows, gaps = [], clockChanges = [], period, lateHour = 23, lateEndHour = 7, source, calibrated }) {
   const clockNotes = clockChanges.map((change) => `<p class="notice">${prose(
@@ -88,11 +91,13 @@ export function renderReport({ sessions, unresolved = [], windows, gaps = [], cl
   )}</p>\n` : "";
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
-  const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}${session.uncertainStart
-    ? `<div style="white-space: normal; min-width: 18rem">${prose(uncertainNote(session.uncertainStart))}</div>` : ""}</td></tr>`).join("\n");
-  const unresolvedNotes = unresolved.map(({ start, end, toEnd }) => `<p class="notice">${prose(
+  const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}${
+    [session.uncertainStart && uncertainNote(session.uncertainStart), session.mayRun && widerNote(session.mayRun)].filter(Boolean)
+      .map((note) => `<div style="white-space: normal; min-width: 18rem">${prose(note)}</div>`).join("")}</td></tr>`).join("\n");
+  const unresolvedNotes = unresolved.map(({ start, end, toEnd, partlyCounted }) => `<p class="notice">${prose(
     `Possible music not counted: the level was raised from ${start}, when recording resumed after a long gap, `
-    + `to ${toEnd ? "the end of the recording" : `${end}, when the next long gap began`}, with no quiet to compare it with.`,
+    + `to ${toEnd ? "the end of the recording" : `${end}, when the next long gap began`}, with too little quiet to compare it with.`
+    + (partlyCounted ? " Only the louder parts listed below were counted." : ""),
   )}</p>\n`).join("");
   // A "Files" column only when the night was joined from several files.
   const gapFiles = gaps.some((gap) => gap.beforeFile !== undefined || gap.afterFile !== undefined);
