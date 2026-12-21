@@ -122,6 +122,9 @@ const lockedFile = `data:text/javascript,${encodeURIComponent(`
 for (const [name, files, reason] of [
   ["a malformed row", { "a.csv": evening, "b.csv": "timestamp,dba,band63,band125\n1,2\n" }, "b.csv: Line 2: expected four CSV fields"],
   ["a malformed row in a night with one file", { "b.csv": "timestamp,dba,band63,band125\n1,2\n" }, "b.csv: Line 2: expected four CSV fields"],
+  // "$&", "$$" and "$`" are special in a replacement string, so must not reach one.
+  ...["b$&.csv", "b$$.csv", "b$`.csv"].map((file) => [`a malformed row in ${file}`,
+    { "a.csv": evening, [file]: "timestamp,dba,band63,band125\n1,2\n" }, `${file.replace("&", () => "&amp;")}: Line 2: expected four CSV fields`]),
   ["overlapping files", { "a.csv": evening, "b.csv": evening }, "b.csv overlaps a.csv: its first reading "],
   ["an unreadable file", { "a.csv": evening, "locked.csv": evening }, "locked.csv: EACCES: permission denied, open &#39;locked.csv&#39;"],
   ["an unreadable file in a night with one file", { "locked.csv": evening }, "EACCES: permission denied, open &#39;locked.csv&#39;"],

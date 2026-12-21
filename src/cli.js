@@ -56,7 +56,7 @@ function expandInputs(inputs) {
 }
 
 /** An error message for the overview pages, which may be shown to others: file names without their folders. */
-const withoutFolders = (message, paths) => paths.reduce((text, path) => text.replaceAll(path, basename(path)), message);
+const withoutFolders = (message, paths) => paths.reduce((text, path) => text.replaceAll(path, () => basename(path)), message);
 
 /** The hour options: option name, key, default. */
 const HOUR_OPTIONS = [["--late-hour", "lateHour", 23], ["--late-end-hour", "lateEndHour", 7]];
