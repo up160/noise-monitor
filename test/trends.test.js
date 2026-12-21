@@ -65,3 +65,49 @@ test("many nights thin the axis labels instead of overlapping them", () => {
   const labels = chart.match(/<text/g).length;
   assert.ok(labels < 60 && labels > 3, labels);
 });
+
+const chart = (nights, index) => renderTrends(nights).split("<figure>")[index + 1];
+const heights = (svg) => [...svg.matchAll(/<rect[^>]* height="([\d.]+)"/g)].map(([, height]) => Number(height));
+
+test("negative levels draw bars that show the difference, and the caption gives both ends of the scale", () => {
+  const levels = chart([night("n1", [session(600, -45)]), night("n2", [session(600, -25)])], 1);
+  const [quieter, louder] = heights(levels);
+  assert.match(levels, /\(scale from -50\.0 to -25\.0 dB\(A\)\)<\/figcaption>/);
+  assert.equal(louder, 160);
+  assert.equal(quieter, 32);
+  // Negative and positive nights share one scale, in order, each bar visible.
+  const mixed = heights(chart([-40, -10, 0, 12].map((level) => night("n", [session(600, level)])), 1));
+  assert.deepEqual(mixed, [...mixed].sort((a, b) => a - b));
+  assert.equal(new Set(mixed).size, 4);
+  assert.ok(mixed[0] > 1);
+});
+
+test("levels that are not negative, and music minutes, still start from zero", () => {
+  const nights = [night("n1", [session(600, 30)]), night("n2", [session(1200, 60)])];
+  assert.match(chart(nights, 1), /\(scale from 0\.0 to 60\.0 dB\(A\)\)/);
+  assert.deepEqual(heights(chart(nights, 1)), [80, 160]);
+  const negative = [night("n1", [session(600, -45)]), night("n2", [session(1200, -25)])];
+  assert.deepEqual(heights(chart(negative, 0)), [80, 160]);
+});
+
+test("a night with no sessions shows a dash among negative levels, not a bar", () => {
+  const levels = chart([night("n1", [session(600, -45)]), night("n2", [])], 1);
+  assert.equal(heights(levels).length, 1);
+  assert.match(levels, />–<\/text>/);
+  assert.doesNotMatch(chart([night("n1", []), night("n2", [])], 1), /<rect|NaN|Infinity/);
+});
+
+for (const count of [1, 17, 30, 60]) {
+  test(`with ${count} night(s) every date label lies inside the chart and clear of the next`, () => {
+    const nights = Array.from({ length: count }, (_, index) => (
+      dated(`n${index}`, new Date(Date.UTC(2026, 9, 10 + index, 19)).toISOString())));
+    const labels = [...chart(nights, 0).matchAll(/<text x="([\d.]+)"[^>]*font-size="18"[^>]*>([^<]+)</g)]
+      // A browser draws "10 Oct" about 55 units wide at this size; allow 10 a character.
+      .map(([, x, text]) => ({ text, left: Number(x) - text.length * 5, right: Number(x) + text.length * 5 }));
+    assert.equal(labels[0].text, "10 Oct");
+    labels.forEach(({ text, left, right }, index) => {
+      assert.ok(left >= 0 && right <= 640, `${text}: ${left} to ${right}`);
+      if (index) assert.ok(left > labels[index - 1].right, `${text} overlaps the label before it`);
+    });
+  });
+}

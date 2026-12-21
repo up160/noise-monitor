@@ -83,7 +83,7 @@ Defined on each GitHub issue. The issue is authoritative.
 
 Numbers only: levels and band energies. No audio, so no recorded speech. Everything stays
 on the local machine. The repository contains no location or personal details. Real readings
-and reports stay out of version control (`reports/` is ignored).
+and reports stay out of version control (`recordings/` and `reports/` are ignored).
 
 ## Architecture Summary
 

@@ -39,8 +39,11 @@ export function chronological(nights) {
   });
 }
 
-/** A horizontal-axis bar chart as inline SVG. `values` are numbers or undefined (no bar). */
-function barChart(title, labels, values, unit) {
+/**
+ * A bar chart as inline SVG. `values` are numbers or undefined (no bar). Bars start from zero,
+ * or from a round number below the lowest value when that is negative.
+ */
+function barChart(title, labels, values, unit, scaleText) {
   const width = 640;
   const left = 8;
   const barArea = width - left * 2;
@@ -51,19 +54,27 @@ function barChart(title, labels, values, unit) {
   const base = height - 24;
   // Label every nth bar so labels, about 80 units wide, never overlap.
   const every = Math.max(Math.ceil(80 / step), 1);
-  const max = Math.max(...values.filter((value) => value !== undefined), 0) || 1;
+  const known = values.filter((value) => value !== undefined);
+  const lowest = Math.min(...known, 0);
+  // At least 1 below the lowest value, so that its bar can still be seen.
+  const bottom = lowest < 0 ? Math.floor((lowest - 1) / 10) * 10 : 0;
+  const highest = Math.max(...known, bottom);
+  const max = highest > bottom ? highest : bottom + 1;
   const bars = values.map((value, index) => {
     const x = left + index * step + (step - barWidth) / 2;
+    // A label is at most about 10 units wide per character; keep the end ones inside the chart.
+    const half = String(labels[index]).length * 5;
+    const labelX = Math.max(Math.min(x + barWidth / 2, width - half), half);
     const label = index % every === 0
-      ? `<text x="${(x + barWidth / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="18" fill="#222">${escapeHtml(labels[index])}</text>` : "";
+      ? `<text x="${labelX.toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="18" fill="#222">${escapeHtml(labels[index])}</text>` : "";
     if (value === undefined) {
       return `${label}<text x="${(x + barWidth / 2).toFixed(1)}" y="${base - 4}" text-anchor="middle" font-size="14">–</text>`;
     }
-    const h = Math.max((value / max) * (base - top), 1);
+    const h = Math.max(((value - bottom) / (max - bottom)) * (base - top), 1);
     return `${label}<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">`
       + `<title>${escapeHtml(`${labels[index]}: ${value.toFixed(1)} ${unit}`)}</title></rect>`;
   }).join("");
-  return `<figure><figcaption>${escapeHtml(`${title} (top of scale ${max.toFixed(1)} ${unit})`)}</figcaption>`
+  return `<figure><figcaption>${escapeHtml(`${title} (${scaleText(bottom.toFixed(1), max.toFixed(1))} ${unit})`)}</figcaption>`
     + `<svg role="img" aria-label="${escapeHtml(`${title}; the table above gives each value`)}" viewBox="0 0 ${width} ${height}">${bars}</svg></figure>`;
 }
 
@@ -86,8 +97,8 @@ export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
       + `${cell(figures.loudest === undefined ? "—" : figures.loudest.toFixed(1))}</tr>`;
   }).join("\n");
   const labels = read.map(({ night }) => dateOf(night));
-  const charts = read.length ? barChart("Music minutes per night", labels, read.map((item) => item.musicSeconds / 60), "min")
-    + barChart("Loudest session LAeq per night, dB(A)", labels, read.map((item) => item.loudest), "dB(A)") : "";
+  const charts = read.length ? barChart("Music minutes per night", labels, read.map((item) => item.musicSeconds / 60), "min", (_, top) => `top of scale ${top}`)
+    + barChart("Loudest session LAeq per night, dB(A)", labels, read.map((item) => item.loudest), "dB(A)", (bottom, top) => `scale from ${bottom} to ${top}`) : "";
   return `<!DOCTYPE html>
 <html lang="en-GB">
 <head>
