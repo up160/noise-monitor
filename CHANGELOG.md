@@ -6,6 +6,7 @@ Semantic Versioning.
 ## [Unreleased]
 
 - Music that resumes after a recording gap or short pause is no longer missed (#65).
+- The report explains uncertain session starts and raised levels it could not judge (#66).
 - Music playing when recording starts is reported whole, not cut to its loudest part (#66).
 
 - `--late-end-hour` sets the end of late night in the CLI (#60).

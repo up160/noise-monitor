@@ -43,7 +43,10 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   before it (it is playing at the first reading, or at the first after a gap of more than ten
   minutes, or carries on from such music after a break too short to show the background), the
   session found against the background after it replaces any louder parts found inside it. A
-  session with quiet before it keeps the result found against that quiet. Each session has a start, end, duration, LAeq and LAmax.
+  session with quiet before it keeps the result found against that quiet. A session with no
+  background before it may include background that was already playing, so its start is marked
+  uncertain, with the later start (if any) found by judging it only against earlier readings.
+  Each session has a start, end, duration, LAeq and LAmax.
 - **R4 Report.** Write a self-contained HTML report that opens with a summary (the recording period from first to last reading, time recorded,
   time missing across gaps, the number and total length of music sessions, how many run after
   23:00, and the loudest session by LAeq), then lists the sessions, flagging any
@@ -52,7 +55,9 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   files, the file or files it falls in or between. It must state that levels are relative unless the
   readings come from a calibrated microphone, and state any clock change with the readings
   either side of it, and warn when a gap of four hours or more suggests the readings span
-  more than one night. Every time is shown in the offset in force at that moment, and "after
+  more than one night. It must also explain each uncertain start beside its session, say that
+  music throughout a recording would not be detected when no session was found, and list any
+  stretch after a long gap that stays raised with no quiet to judge it against. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
 
 ## Acceptance Criteria

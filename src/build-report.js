@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { readingsClock } from "./local-time.js";
 import { mergeReadings, parseReadings, readingGaps } from "./readings.js";
 import { windowLevels } from "./windows.js";
-import { detectSessions } from "./sessions.js";
+import { analyseSessions } from "./sessions.js";
 import { renderReport } from "./report.js";
 
 /** Read the CSV files of one night and join them: { html, sessions, gaps, period }. Throws on bad input. */
@@ -22,12 +22,13 @@ export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
   if (readings.length === 0) {
     throw new Error(`No readings: the ${inputs.length > 1 ? "files have headers" : "file has a header"} but no rows`);
   }
-  const sessions = detectSessions(readings, { lateNightStartHour: lateHour, lateNightEndHour: lateEndHour });
+  const { sessions, unresolved } = analyseSessions(readings, { lateNightStartHour: lateHour, lateNightEndHour: lateEndHour });
   const period = { first: readings[0].timestamp, last: readings.at(-1).timestamp };
   const gaps = readingGaps(readings, files.length > 1
     ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined);
   const html = renderReport({
     sessions,
+    unresolved,
     lateHour,
     lateEndHour,
     windows: windowLevels(readings),

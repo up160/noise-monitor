@@ -12,8 +12,20 @@ function lowerBound(values, value) {
   return low;
 }
 
-/** Detect music against earlier non-music readings, holding the floor during candidates. */
-export function detectSessions(readings, options = {}) {
+/** The music sessions alone; see analyseSessions. */
+export function detectSessions(readings, options) {
+  return analyseSessions(readings, options).sessions;
+}
+
+/**
+ * Detect music against earlier non-music readings, holding the floor during candidates. Returns
+ * { sessions, unresolved }. A session with no background before it has `uncertainStart`:
+ * { from: "recording start" | "gap" | "short break", laterStart }, where laterStart is where the
+ * session would start if judged only against earlier readings (null if it would not be found).
+ * `unresolved` lists stretches { start, end, toEnd } after a long gap that are raised throughout
+ * against the background before the gap, but have no quiet of their own to be judged against.
+ */
+export function analyseSessions(readings, options = {}) {
   if (options === null || typeof options !== "object") {
     throw new RangeError("options must be an object");
   }
@@ -53,7 +65,7 @@ export function detectSessions(readings, options = {}) {
   if (lateNightStartHour === lateNightEndHour) {
     throw new RangeError("lateNightStartHour and lateNightEndHour must differ");
   }
-  if (readings.length === 0) return [];
+  if (readings.length === 0) return { sessions: [], unresolved: [] };
 
   const { format, offsetAt } = readingsClock(readings);
   const nightStart = lateNightStartHour * 3600;
@@ -108,7 +120,7 @@ export function detectSessions(readings, options = {}) {
     return runs;
   }
 
-  function session({ first: firstMusic, last: lastMusic }) {
+  function session({ first: firstMusic, last: lastMusic, uncertain }) {
     const start = readings[firstMusic].epochSeconds;
     const end = readings[lastMusic].epochSeconds + 1;
     const levels = readings.slice(firstMusic, lastMusic + 1).map((reading) => reading.dba);
@@ -122,6 +134,9 @@ export function detectSessions(readings, options = {}) {
       start: format(start), end: format(end), durationSeconds: end - start,
       laeq: roundLevel(energyAverage(levels)),
       lamax: roundLevel(maximum), lateNight: localEnd > day * 86400 + nightStart,
+      ...(uncertain && { uncertainStart: {
+        from: uncertain.from, laterStart: uncertain.later === undefined ? null : format(readings[uncertain.later].epochSeconds),
+      } }),
     };
   }
 
@@ -142,16 +157,45 @@ export function detectSessions(readings, options = {}) {
     const touching = sessions.filter(({ first, last }) => last >= run.first && first <= run.last);
     const opens = run.first === 0 || missingBefore(run.first, run.first - 1) > floorWindowSeconds;
     // Music carrying on soon after such a run still has no background before it, unless the
-    // break held enough quiet to set the forward scan's floor.
+    // break held enough quiet, as a share of the readings then in the window, to set the floor.
+    const windowStart = readings[run.first].epochSeconds - floorWindowSeconds;
+    const recent = readings.slice(0, run.first).filter(({ epochSeconds }) => epochSeconds >= windowStart);
+    const quiet = opening ? readings.slice(opening.last + 1, run.first).filter(({ dba }) => dba < run.floor[0] + dbaMarginDb).length : 0;
     const continues = !opens && opening && missingBefore(run.first, opening.last) <= floorWindowSeconds
-      && readings.slice(opening.last + 1, run.first).filter(({ dba }) => dba < run.floor[0] + dbaMarginDb).length
-        < floorWindowSeconds * floorPercentile / 100;
+      && (quiet === 0 || quiet < recent.length * floorPercentile / 100);
     // With no background before it, the forward scan sees only the louder parts of the music:
     // the reverse run replaces those fragments. Otherwise forward runs are kept as detected.
     const replaces = (opens || continues) && touching.every(({ first, last }) => first >= run.first && last <= run.last);
     if (touching.length && !replaces) continue;
+    const later = touching.length ? Math.min(...touching.map(({ first }) => first)) : undefined;
+    if ((opens || continues) && later !== run.first) {
+      run.uncertain = { from: continues ? "short break" : run.first === 0 ? "recording start" : "gap", later };
+    }
     sessions = [...sessions.filter((other) => !touching.includes(other)), run];
     if (opens || continues) opening = run;
   }
-  return sessions.sort((a, b) => a.first - b.first).map(session);
+  sessions.sort((a, b) => a.first - b.first);
+
+  // After a long gap the old background is out of date, so it decides nothing. But if a stretch
+  // up to the next long gap is raised against it throughout, say so rather than stay silent.
+  const lowLevels = (some) => keys.map((key) => some.map((reading) => reading[key]).sort((a, b) => a - b)[
+    Math.ceil(some.length * floorPercentile / 100) - 1]);
+  const starts = readings.map((_, index) => index)
+    .filter((index) => index > 0 && missingBefore(index, index - 1) > floorWindowSeconds);
+  const unresolved = starts.flatMap((start, i) => {
+    const end = starts[i + 1] ?? readings.length;
+    const windowStart = readings[start - 1].epochSeconds - floorWindowSeconds;
+    const before = lowLevels(readings.slice(0, start).filter(({ epochSeconds }) => epochSeconds >= windowStart));
+    const recentRun = sessions.findLast(({ last }) => last < start && readings[last].epochSeconds >= windowStart);
+    const old = recentRun ? before.map((level, k) => Math.min(level, recentRun.floor[k])) : before;
+    const now = lowLevels(readings.slice(start, end));
+    const raised = end - start >= minMusicSeconds && now[0] >= old[0] + dbaMarginDb
+      && (now[1] >= old[1] + bandMarginDb || now[2] >= old[2] + bandMarginDb);
+    // A session found against the quiet after it already covers the stretch.
+    const covered = sessions.some(({ first, uncertain }) => first === start && uncertain);
+    return raised && !covered ? [{
+      start: format(readings[start].epochSeconds), end: format(readings[end - 1].epochSeconds + 1), toEnd: end === readings.length,
+    }] : [];
+  });
+  return { sessions: sessions.map(session), unresolved };
 }

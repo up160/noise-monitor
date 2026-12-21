@@ -61,8 +61,20 @@ function summary({ sessions, windows, gaps, period, lateHour = 23, lateEndHour =
   ];
 }
 
+const RAISED = {
+  "recording start": "the level was already raised when recording began",
+  gap: "the level was already raised when recording resumed after a gap",
+  "short break": "it carries on from an earlier uncertain session, with too little quiet between them",
+};
+
+/** Why a session's start is uncertain, and what the stricter rule would give. */
+function uncertainNote({ from, laterStart }) {
+  return `Start uncertain: ${RAISED[from]}. Judged only against the levels before it, this session would `
+    + `${laterStart === null ? "not be counted" : `start at ${laterStart}`}.`;
+}
+
 /** Render a self-contained report with escaped text, no external resources and no source path. */
-export function renderReport({ sessions, windows, gaps = [], clockChanges = [], period, lateHour = 23, lateEndHour = 7, source, calibrated }) {
+export function renderReport({ sessions, unresolved = [], windows, gaps = [], clockChanges = [], period, lateHour = 23, lateEndHour = 7, source, calibrated }) {
   const clockNotes = clockChanges.map((change) => `<p class="notice">${prose(
     `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
     + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
@@ -76,7 +88,12 @@ export function renderReport({ sessions, windows, gaps = [], clockChanges = [], 
   )}</p>\n` : "";
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
-  const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}</td></tr>`).join("\n");
+  const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}${session.uncertainStart
+    ? `<div style="white-space: normal; min-width: 18rem">${prose(uncertainNote(session.uncertainStart))}</div>` : ""}</td></tr>`).join("\n");
+  const unresolvedNotes = unresolved.map(({ start, end, toEnd }) => `<p class="notice">${prose(
+    `Possible music not counted: the level was raised from ${start}, when recording resumed after a long gap, `
+    + `to ${toEnd ? "the end of the recording" : `${end}, when the next long gap began`}, with no quiet to compare it with.`,
+  )}</p>\n`).join("");
   // A "Files" column only when the night was joined from several files.
   const gapFiles = gaps.some((gap) => gap.beforeFile !== undefined || gap.afterFile !== undefined);
   const filesCell = (gap) => {
@@ -125,8 +142,8 @@ ${mixedNote}${clockNotes}<h2>Summary</h2>
 ${summaryRows}
 </dl>
 <h2>Music sessions</h2>
-${sessions.length ? "" : "<p>No music sessions detected.</p>"}
-<div class="table-wrap"><table>
+${sessions.length ? "" : "<p>No music sessions detected. If music played through the whole recording, with no quiet part to compare it with, it would not be detected.</p>"}
+${unresolvedNotes}<div class="table-wrap"><table>
 <caption>Detected music sessions</caption>
 <thead><tr><th scope="col">Start</th><th scope="col">End (exclusive)</th><th scope="col">Duration</th><th scope="col">LAeq dB(A)</th><th scope="col">LAmax dB(A)</th><th scope="col">Note</th></tr></thead>
 <tbody>${sessionRows}</tbody>
