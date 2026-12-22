@@ -118,10 +118,10 @@ if (parsed.error) {
       const report = join(output, `${night.name}.html`);
       let built = false;
       try {
-        const { html, sessions, unresolved, gaps, period } = buildNight(night.files, { lateHour, lateEndHour });
+        const { html, sessions, unresolved, gaps, period, cutFiles } = buildNight(night.files, { lateHour, lateEndHour });
         built = true;
         writeFileSync(report, html);
-        summaries.push({ name: night.name, file: `${night.name}.html`, sessions, unresolved, gaps, period });
+        summaries.push({ name: night.name, file: `${night.name}.html`, sessions, unresolved, gaps, period, cutFiles });
       } catch (error) {
         console.error(`${night.name}: ${error.message}`);
         const reason = withoutFolders(error.message, [...night.files, report]);

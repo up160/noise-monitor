@@ -5,6 +5,7 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- A readings file cut short by a crash or power cut no longer stops the night from being reported; the report says what was left out (#87).
 - Audio lost across the boundary between two seconds counts against each for its own part (#89).
 - A recorder turns audio samples into hourly readings files, one folder per night, ready for the microphone helper (#77).
 - Levels can be computed from audio samples, ready for the recorder (#76).

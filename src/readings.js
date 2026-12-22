@@ -73,6 +73,24 @@ export function parseReadings(csvText) {
 }
 
 /**
+ * Read a readings file that a crash or power cut may have cut short: { readings, cut }. A last
+ * row with no line break after it is left out (cut "row"), because a number that lost its last
+ * digits looks like any other. A file that is empty ("empty") or stops within its header
+ * ("header") or right after it ("rows") holds no readings. `cut` is null for a file that ends properly. Anything else wrong
+ * throws, as in parseReadings.
+ */
+export function readFile(csvText) {
+  const text = csvText.replace(/^\uFEFF/, "");
+  if (text === "") return { readings: [], cut: "empty" };
+  if (text.endsWith("\n")) return { readings: parseReadings(text), cut: null };
+  if (text.replace(/\r$/, "") === HEADER) return { readings: [], cut: "rows" };
+  if (HEADER.startsWith(text)) return { readings: [], cut: "header" };
+  // With no line break at all this is not a cut row but a wrong header, which parseReadings refuses.
+  const end = text.lastIndexOf("\n") + 1;
+  return end ? { readings: parseReadings(text.slice(0, end)), cut: "row" } : { readings: parseReadings(text), cut: null };
+}
+
+/**
  * List gaps between consecutive readings from parseReadings, counted in missing seconds. Given
  * the files a night was joined from ({ name, readings }), each gap also names the file of the
  * reading before it and of the reading after it.

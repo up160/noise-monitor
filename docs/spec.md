@@ -27,7 +27,11 @@ readings on a Mac.
   ignored) with columns `timestamp` (ISO 8601 with
   offset; the offset may change between rows, as at a clock change, and the data's offsets
   are authoritative), `dba` (A-weighted level), `band63` and `band125` (63 Hz and 125 Hz octave-band
-  levels, dB). Reject malformed rows with a precise error, and never silently drop data. A
+  levels, dB). Reject malformed rows with a precise error, and never silently drop data. The one
+  exception is a file cut short, as by a crash or power cut: a last row with no line break after it
+  is left out, even if it looks whole, because a number that lost its last digits looks like any
+  other; and a file that is empty or stops at or within its header holds no readings. The report names
+  each such file and what was left out, and `index.html` and `trends.html` mark the night. A
   night split across several files, listed or given as a folder of CSV files, is joined in
   time order; files that overlap in time are an error. A parent folder of night folders gives
   one report per night folder, plus an `index.html` linking and summarising them and a `trends.html` comparing them night by night.
@@ -93,7 +97,7 @@ Defined on each GitHub issue. The issue is authoritative.
 - Gaps in the readings (the recording machine asleep) are reported as gaps, never filled in.
 - Readings out of order or duplicated are an error, not something to repair silently.
 - A window with too few readings is marked incomplete rather than given a misleading value.
-- A readings file with a header but no rows is refused, not reported as a night with no music.
+- A night with no whole reading in any file is refused, not reported as a night with no music.
 - A recording that crosses a clock change is analysed in real time: the repeated autumn hour
   gets its own windows, told apart by offset, and the skipped spring hour leaves no gap.
 

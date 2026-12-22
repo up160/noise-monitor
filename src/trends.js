@@ -1,4 +1,4 @@
-import { isUncertain, lateLabel, uncertainKey, UNCERTAIN_BADGE } from "./report.js";
+import { badgeKeys, lateLabel, nightBadges } from "./report.js";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -81,7 +81,7 @@ function barChart(title, labels, values, unit, scaleText) {
 }
 
 /**
- * Render a trend page. Nights are { name, file, sessions, unresolved, gaps, period } or { name, error }, in
+ * Render a trend page. Nights are { name, file, sessions, unresolved, gaps, period, cutFiles } or { name, error }, in
  * the order to show. Self-contained, with every value escaped.
  */
 export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
@@ -94,7 +94,7 @@ export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
       return `<tr>${cell(night.name)}<td colspan="5">Not reported: ${escapeHtml(night.error)}</td></tr>`;
     }
     const figures = nightFigures(night);
-    return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a>${isUncertain(night) ? ` ${UNCERTAIN_BADGE}` : ""}</td>`
+    return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a>${nightBadges(night).map((badge) => ` ${badge}`).join("")}</td>`
       + `<td class="date">${escapeHtml(dateOf(night))}</td>${cell(figures.sessions)}${cell((figures.musicSeconds / 60).toFixed(1))}${cell(figures.late)}`
       + `${cell(figures.loudest === undefined ? "—" : figures.loudest.toFixed(1))}</tr>`;
   }).join("\n");
@@ -120,13 +120,13 @@ export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
   figcaption { font-weight: bold; }
   svg { display: block; width: 100%; height: auto; }
   td a, td.date { white-space: nowrap; }
-${uncertainKey(nights) && BADGE_STYLE}</style>
+${badgeKeys(nights) && BADGE_STYLE}</style>
 </head>
 <body><main>
 <h1>Noise monitoring: trends</h1>
 <p class="notice">Levels are relative: readings come from an uncalibrated microphone. Nights are in date order, by the first reading of each; compare them only if the microphone stayed in the same place.</p>
 <p><a href="index.html">Back to the list of nights</a></p>
-${uncertainKey(nights)}<div class="table-wrap"><table>
+${badgeKeys(nights)}<div class="table-wrap"><table>
 <caption>Music per night</caption>
 <thead><tr><th scope="col">Night</th><th scope="col">Date</th><th scope="col">Music sessions</th><th scope="col">Music minutes</th><th scope="col">${escapeHtml(capital(lateLabel(lateHour, lateEndHour)))}</th><th scope="col">Loudest LAeq dB(A)</th></tr></thead>
 <tbody>
