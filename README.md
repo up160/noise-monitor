@@ -3,8 +3,8 @@
 Logs and analyses amplified-music noise from a nearby source. See `docs/spec.md`.
 
 This phase is the **analysis core**: per-second sound-level readings go in, and windowed
-levels, detected music sessions and an HTML report come out. Microphone capture comes in a
-later epic.
+levels, detected music sessions and an HTML report come out. A recorder turns audio into those
+readings; the part that brings audio from the microphone to it is still to come (#78).
 
 ```bash
 npm test
@@ -67,6 +67,21 @@ Exit codes:
 
 Keep real readings under `recordings/` and write real output under `reports/`: both folders are
 git-ignored, so real readings and reports stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
+
+## Recording
+
+The recorder (`createRecorder` in `src/recorder.js`) turns audio samples into readings files, one
+folder per night with one file per hour, and drops the audio: only levels are ever written.
+`node src/cli.js recordings reports` then reports every night. There is no command to run it yet;
+that comes with the microphone helper (#78).
+
+Existing files are never changed, and only one recorder can use a folder at a time. A second that
+was not measured in full is left out, so it shows as a gap in the report. That covers missing
+audio (more than 10 ms in the second, which is 1%), the first second or two after each start while the filters settle, and input with no
+signal, as when macOS refuses the microphone. Input that reaches full scale is kept, although its
+true level may be higher. Each problem is noted in `recorder.log` in the recordings folder.
+
+Levels are relative to the loudest the input can carry, so they are negative.
 
 ## How this repo is built
 
