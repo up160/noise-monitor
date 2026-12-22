@@ -43,12 +43,14 @@ tool for this project. They are needed on the Mac only, not for `npm test` or th
 
 This decision does not settle these. Each is tracked in a child issue of #62.
 
-- **What travels with the samples** (#78): how the recorder learns their rate, their time and the
-  device they came from. *Recommendation:* send samples only. The rate is given to both sides, and
-  times come from when the samples arrive. The recorder must then refuse audio that does not
-  arrive at the stated rate, and leave a gap for audio that stopped or went missing. The
-  alternative is a small header and a capture time on each block, which is exact but gives both
-  sides a format to keep in step. The device name is needed only for calibration (#81).
+- **What the stream contains** (#78): samples only, or samples in blocks with a header.
+  *Recommendation:* samples only, so there is no format for the two sides to keep in step.
+- **How the recorder learns the sample rate** (#78): stated on both command lines, or sent by the
+  helper. A wrong rate makes every level wrong. *Recommendation:* state it on both sides, and have
+  the recorder refuse audio that does not arrive at that rate.
+- **Where each sample's time comes from** (#78): when it arrives, or a capture time sent by the
+  helper, which is more exact. *Recommendation:* when it arrives, with a gap left for audio that
+  stopped or went missing.
 - **Microphone permission** (#79). Whether macOS lets the helper record when it is started from a
   terminal, and when it is started in the background, or whether it needs an app bundle. Only a
   trial on the Mac can show this. The result will be added here.
@@ -56,7 +58,7 @@ This decision does not settle these. Each is tracked in a child issue of #62.
   permission result and on two owner decisions: the nightly hours, and whether recording
   starts at login or by hand.
 - **Where a calibration offset is applied** (#81), and how the report learns that readings are
-  calibrated.
+  calibrated and which device they came from.
 
 ## Alternatives considered
 

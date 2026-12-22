@@ -68,7 +68,8 @@ readings on a Mac.
   Never write a reading for a second that was not measured: when the machine sleeps, the device
   disappears or capture stalls, the file simply has a gap, which R4 reports. Clipped input, and
   silent or zeroed input (such as when microphone permission is denied), is detected and reported,
-  never written as real quiet. No audio sample is ever written to disk or leaves the process that
+  never written as real quiet. It is reported in a log beside the recordings, because the readings
+  format has no place for it. No audio sample is ever written to disk or leaves the process that
   measures it.
 - **R6 Recorder.** Run unattended over a configured nightly window. Write into
   `recordings/<YYYY-MM-DD>/`, named for the date the night starts, in files that roll over hourly
