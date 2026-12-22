@@ -3,8 +3,11 @@ const SETTLE_MS = 2000;
 /** Audio this much later than expected may be held up; if it stays so for a second, some was lost. */
 const LATE_MS = 100;
 const HELD_UP_MS = 1000;
-/** The most the time is adjusted for each second of audio, to follow a sound card's own clock. */
-const DRIFT_MS = 5;
+/**
+ * The most the time is adjusted for each second of audio, to follow a sound card's own clock. Two
+ * adjustments can fall in one second, and the recorder takes more than 10 ms as missing audio.
+ */
+const DRIFT_MS = 4;
 
 /**
  * PROPOSAL, open in ADR-0001: work out when audio was heard from when it arrives, for a stream

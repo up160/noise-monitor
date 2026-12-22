@@ -177,6 +177,16 @@ test("a second recorder on the same folder is refused, and the first stops if it
   assert.deepEqual(claims(folder), []);
 });
 
+test("a recorder that was frozen checks its claim before it writes again", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-05T22:10:00Z") });
+  const { folder, recorder, play } = setup(t);
+  play("2026-12-05T22:10:00Z", 5);
+  rmSync(join(folder, claims(folder)[0])); // taken for a crash by another recorder
+  t.mock.timers.tick(90000);
+  assert.throws(() => play("2026-12-05T22:11:30Z", 5), /another recorder/i);
+  recorder.end();
+});
+
 test("a claim left by a crash does not stop the next recording", (t) => {
   const { folder, recorder } = setup(t);
   recorder.end();
@@ -285,6 +295,36 @@ test("audio that went missing within the stream leaves a gap instead of a short 
   assert.ok(!seen.includes("2026-12-05T22:10:10+00:00"));
   assert.ok(seen.includes("2026-12-05T22:10:12+00:00"));
   assert.ok(messages.some((text) => /22:10:10.*missing/.test(text)));
+});
+
+test("losses too small to notice one at a time still leave out every second they add up in", (t) => {
+  // Pieces of audio and how much is lost before one in so many, in ms: from 5% to half of the audio.
+  for (const [piece, lost, every] of [[100, 19, 1], [10, 10, 1], [10, 1, 1], [10, 0.5, 1], [512 / 48, 512 / 48, 20]]) {
+    const { recorder, play, load, messages } = setup(t);
+    play("2026-12-05T22:10:00Z", 5);
+    let now = Date.parse("2026-12-05T22:10:05Z");
+    for (let n = 0; now < Date.parse("2026-12-05T22:10:35Z"); n += 1) {
+      if (n % every === 0) now += lost;
+      const samples = sound(Math.round((piece * RATE) / 1000));
+      recorder.add(samples, now);
+      now += (samples.length * 1000) / RATE;
+    }
+    recorder.end();
+    assert.equal(load("2026-12-05").at(-1).timestamp, "2026-12-05T22:10:04+00:00", `${lost} ms before one in ${every}`);
+    assert.equal(messages.filter((text) => /missing/.test(text)).length, 1);
+  }
+});
+
+test("a second is written with at least 99% of its audio, and left out with less", (t) => {
+  for (const [lost, kept] of [[4, true], [6, false]]) {
+    const { recorder, play, load, messages } = setup(t);
+    play("2026-12-05T22:10:00Z", 5.3);
+    play(new Date(Date.parse("2026-12-05T22:10:05.300Z") + lost).toISOString(), 0.4);
+    play(new Date(Date.parse("2026-12-05T22:10:05.700Z") + 2 * lost).toISOString(), 5);
+    recorder.end();
+    assert.equal(times(load("2026-12-05")).includes("2026-12-05T22:10:05+00:00"), kept, `${2 * lost} ms lost`);
+    assert.equal(messages.length, kept ? 0 : 1);
+  }
 });
 
 test("a sound card whose clock runs a little fast or slow causes no gaps", (t) => {
