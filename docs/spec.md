@@ -20,7 +20,8 @@ exported report as supporting evidence.
 
 ## Requirements
 
-This phase is the analysis core only. It works on recorded or synthetic readings.
+R1–R4 are the analysis core, which works on recorded or synthetic readings. R5–R7 produce real
+readings on a Mac.
 
 - **R1 Readings.** Load per-second readings from UTF-8 CSV (a leading byte-order mark is
   ignored) with columns `timestamp` (ISO 8601 with
@@ -61,6 +62,20 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   stretch after a long gap that stays raised with too little quiet to judge it against. The summary, and the
   tables on `index.html` and `trends.html`, mark a night whose totals rest on any of these uncertain sessions or stretches. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
+- **R5 Capture.** Read the default input device, or a named one, and turn its samples into one
+  reading per second: `dba` (A-weighted LAeq over the second), and the `band63` and `band125`
+  octave-band levels. Readings use R1's header, UTF-8, and local ISO 8601 timestamps with offset.
+  Never write a reading for a second that was not measured: when the machine sleeps, the device
+  disappears or capture stalls, the file simply has a gap, which R4 reports. Clipped input, and
+  silent or zeroed input (such as when microphone permission is denied), is detected and reported,
+  never written as real quiet. No audio sample is ever written to disk or leaves the process that
+  measures it.
+- **R6 Recorder.** Run unattended over a configured nightly window. Write into
+  `recordings/<YYYY-MM-DD>/`, named for the date the night starts, in files that roll over hourly
+  and are flushed at least every minute, so a crash loses at most a minute. Never overwrite an
+  existing file, and never let files overlap in time, so R1 can join them.
+- **R7 Calibration.** An optional file gives a level offset in dB for each input device. With one,
+  the report can say the levels are calibrated; without one, it keeps saying they are relative.
 
 ## Acceptance Criteria
 
@@ -68,7 +83,7 @@ Defined on each GitHub issue. The issue is authoritative.
 
 ## Out of Scope
 
-- Microphone capture, a background service and calibration files (a later epic).
+- Storing or keeping any audio, and recording on anything other than macOS.
 - Weather data, event-calendar matching, trends across weeks, real-time alerts.
 - Any network access or hosted service.
 
@@ -83,14 +98,18 @@ Defined on each GitHub issue. The issue is authoritative.
 
 ## Data / Privacy / Security
 
-Numbers only: levels and band energies. No audio, so no recorded speech. Everything stays
-on the local machine. The repository contains no location or personal details. Real readings
+Numbers only: levels and band energies. Audio is measured in memory and never stored, so there
+is no recorded speech. Everything stays on the local machine. The repository contains no location or personal details. Real readings
 and reports stay out of version control (`recordings/` and `reports/` are ignored).
 
 ## Architecture Summary
 
 Plain JavaScript ES modules on Node 22 or later, with no dependencies. `node --test` is the
 test runner. Pure functions in `src/`, with fixtures in `test/fixtures/`.
+
+Capture ([ADR-0001](adr/0001-capture-architecture.md)): a small Swift helper in `capture/` carries
+raw samples from the microphone through a local pipe to the recorder in `src/`, which computes the
+levels. Only the helper needs a Mac, with Apple's Xcode Command Line Tools to build it.
 
 ## Deployment / Observability
 
@@ -99,9 +118,16 @@ test runner. Pure functions in `src/`, with fixtures in `test/fixtures/`.
 ## Risks / Unknowns
 
 - Detection thresholds need tuning on real data once capture exists.
+- macOS may refuse the microphone to a helper started in the background, or give it silence. A
+  trial on the Mac has to show what works.
+- Nothing is recorded while the Mac sleeps.
+- Built-in microphones may adjust their own gain or suppress noise, which distorts levels.
+- The nightly hours, and whether recording starts at login or by hand, are not decided.
 - A mic indoors measures what reaches it, not the level at the property boundary.
 
 ## Decision History
 
 - The analysis core is built first on synthetic readings, before any calibrated microphone
   is available. A computer's built-in mic can supply relative readings later.
+- A small Swift helper carries audio from the microphone to the recorder, and the recorder
+  computes the levels ([ADR-0001](adr/0001-capture-architecture.md)).
