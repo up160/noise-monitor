@@ -8,9 +8,4 @@ Cross-issue hard dependencies for this project, mirrored from each issue's own
 ```text
 #5 -> #2
 #5 + #2 -> #3
-#76 -> #77
-#77 -> #78
-#78 -> #79
-#77 + #78 + #79 -> #80
-#77 -> #81
 ```
