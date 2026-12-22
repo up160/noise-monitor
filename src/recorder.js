@@ -9,8 +9,12 @@ import { createLevelMeter } from "./pcm-levels.js";
 const HEADER = "timestamp,dba,band63,band125\n";
 /** After audio starts or resumes, the filters need this long before levels are right. */
 const SETTLE_MS = 1000;
-/** Audio whose time is this far from where the last left off means some is missing or the clock moved. */
-const BREAK_MS = 20;
+/**
+ * How far the times given may move from the audio itself within one second, all told. A sound
+ * card's clock can account for that much; more means audio is missing or the clock was changed.
+ * So a second is written only with at least 99% of its audio.
+ */
+const BREAK_MS = 10;
 /** Report audio that has stopped after this long. */
 const REPORT_STALL_MS = 3000;
 /** Flush to disk at least this often; `tick` must be called every few seconds. */
@@ -248,6 +252,9 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
   let second;
   let endsAt;
   let whole;
+  // How far the times given have moved in this second, and whether a break has been reported.
+  let shift;
+  let inBreak = false;
   let lastAudio;
   let stallReported = false;
   // What is wrong with the input, and the night it was last reported for.
@@ -268,9 +275,13 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
     if (!kind) files.write(result.second, result, (result.second + 1) * 1000);
   };
 
+  const findEnd = () => {
+    endsAt = Math.max(count, Math.round(((second + 1) * 1000 - origin) * (rate / 1000)));
+  };
   const measure = (next) => {
     second = next;
-    endsAt = Math.round(((second + 1) * 1000 - origin) * (rate / 1000));
+    shift = 0;
+    findEnd();
   };
   /** Start afresh at a time: the first second written is the first whole one after settling. */
   const begin = (start) => {
@@ -289,12 +300,16 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
       const adrift = start - (origin + ms(count));
       if (origin === undefined) {
         begin(start);
-      } else if (Math.abs(adrift) > BREAK_MS) {
-        say(start / 1000, adrift > 0 ? "Audio is missing before this time." : "The time of the audio went back. The clock may have been set back.");
+      } else if (Math.abs(whole ? shift + adrift : adrift) > BREAK_MS) {
+        // Frequent small losses would otherwise fill the log.
+        if (!inBreak) say(start / 1000, adrift > 0 ? "Audio is missing before this time." : "The time of the audio went back. The clock may have been set back.");
+        inBreak = true;
         begin(start);
       } else {
         // A sound card's clock runs a little fast or slow, so follow the times given.
+        shift += adrift;
         origin += adrift;
+        findEnd();
       }
       let used = 0;
       while (samples.length - used >= endsAt - count) {
@@ -303,7 +318,10 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
         used += take;
         count = endsAt;
         const result = { ...meter.take(), second };
-        if (whole) finish(result);
+        if (whole) {
+          inBreak = false;
+          finish(result);
+        }
         if (whole && result.invalid) {
           // Bad samples clear the filters, so they must settle again.
           begin(origin + ms(count));

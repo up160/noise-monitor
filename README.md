@@ -77,7 +77,7 @@ that comes with the microphone helper (#78).
 
 Existing files are never changed, and only one recorder can use a folder at a time. A second that
 was not measured in full is left out, so it shows as a gap in the report. That covers missing
-audio, the first second or two after each start while the filters settle, and input with no
+audio (more than 10 ms in the second, which is 1%), the first second or two after each start while the filters settle, and input with no
 signal, as when macOS refuses the microphone. Input that reaches full scale is kept, although its
 true level may be higher. Each problem is noted in `recorder.log` in the recordings folder.
 
