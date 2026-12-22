@@ -23,7 +23,11 @@ function gainAt(sections, frequency, rate) {
   return sections.reduce((gain, s) => (gain * size(s.b0, s.b1, s.b2)) / size(1, s.a1, s.a2), 1);
 }
 
-/** The A-weighting curve of IEC 61672-1, from its pole frequencies; 0 dB at 1 kHz. */
+/**
+ * The A-weighting curve of IEC 61672-1, from its pole frequencies; 0 dB at 1 kHz. It reads low as
+ * the frequency nears half the sample rate: at 48 kHz by 0.5 dB at 8 kHz and 6 dB at 16 kHz, so
+ * broadband hiss reads up to about 1 dB low. Bass-heavy music is barely affected.
+ */
 function aWeighting(rate) {
   const [w1, w2, w3, w4] = [20.598997, 107.65265, 737.86223, 12194.217].map((f) => 2 * Math.PI * f);
   const sections = [
