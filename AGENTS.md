@@ -24,3 +24,14 @@ Rules:
 - Follow escalation and protected-change rules in the central playbook.
 - Treat project skill extensions as specializations only; they cannot weaken central
   policy, and ambiguous resolution stops for PM assessment.
+
+<!-- ai-engineering-system:standalone:start -->
+## Shared engineering practices
+
+Use the pinned library in .ai/project.yml and the settings in .ai/engineering.json.
+For issue-scoped code, skills or docs work, invoke engineering-work before implementation.
+Use assess-project, adopt-standard, verify-change or evaluate-workflow when applicable.
+Existing project instructions remain applicable; stop on a material conflict.
+Create/reuse a GitHub issue before implementation and record skill/evidence and ADR disposition.
+Native entries share an ignored immutable cache; do not edit generated pointers or cached procedures.
+<!-- ai-engineering-system:standalone:end -->

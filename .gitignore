@@ -2,3 +2,4 @@ node_modules/
 recordings/
 reports/
 *.log
+.ai/engineering-library/

@@ -1,4 +1,4 @@
-engineering_system_version: "0.1.29"
+engineering_system_version: "0.1.48"
 phase: "discovery"
 paused: false
 stack_profile: "automation-script"
