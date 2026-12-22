@@ -46,7 +46,7 @@ const nightFiles = (folder) => readdirSync(folder, { withFileTypes: true })
 
 test("live audio on standard input is recorded until the recorder is stopped", async (t) => {
   const { child, folder, output, closed } = start(t);
-  await play(child, 5);
+  await play(child, 6);
   child.kill("SIGTERM");
   const [code] = await closed;
   assert.equal(code, 0, output.stderr);
