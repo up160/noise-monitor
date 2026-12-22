@@ -38,21 +38,24 @@ tool for this project. They are needed on the Mac only, not for `npm test` or th
 - The repository gains its first source that is not JavaScript. CI cannot build or run it, so
   each change to it needs a manual check on a Mac.
 - Raw samples cross a pipe between two local processes. They are never written to a file.
-- The stream is samples only. The sample rate has to be given to both sides, and the recorder
-  takes the time of each sample from when it arrives, so it must notice audio that stopped or
-  went missing and leave a gap.
 
 ### Still open
 
 This decision does not settle these. Each is tracked in a child issue of #62.
 
-- **Microphone permission.** Whether macOS lets the helper record when it is started from a
+- **What travels with the samples** (#78): how the recorder learns their rate, their time and the
+  device they came from. *Recommendation:* send samples only. The rate is given to both sides, and
+  times come from when the samples arrive. The recorder must then refuse audio that does not
+  arrive at the stated rate, and leave a gap for audio that stopped or went missing. The
+  alternative is a small header and a capture time on each block, which is exact but gives both
+  sides a format to keep in step. The device name is needed only for calibration (#81).
+- **Microphone permission** (#79). Whether macOS lets the helper record when it is started from a
   terminal, and when it is started in the background, or whether it needs an app bundle. Only a
   trial on the Mac can show this. The result will be added here.
-- **What starts the helper and the recorder**, and restarts them if one stops. It depends on the
+- **What starts the helper and the recorder** (#80), and restarts them if one stops. It depends on the
   permission result and on two owner decisions: the nightly hours, and whether recording
   starts at login or by hand.
-- **Where a calibration offset is applied**, and how the report learns that readings are
+- **Where a calibration offset is applied** (#81), and how the report learns that readings are
   calibrated.
 
 ## Alternatives considered
