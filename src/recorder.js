@@ -254,6 +254,8 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
   let whole;
   // How far the times given have moved in this second, and whether a break has been reported.
   let shift;
+  // The part of a move that falls in the next second.
+  let carried = 0;
   let inBreak = false;
   let lastAudio;
   let stallReported = false;
@@ -280,7 +282,8 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
   };
   const measure = (next) => {
     second = next;
-    shift = 0;
+    shift = carried;
+    carried = 0;
     findEnd();
   };
   /** Start afresh at a time: the first second written is the first whole one after settling. */
@@ -289,6 +292,7 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
     origin = start;
     count = 0;
     whole = false;
+    carried = 0;
     measure(Math.ceil((start + SETTLE_MS) / 1000) - 1);
   };
 
@@ -297,17 +301,21 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
       if (!samples.length) return;
       if (!Number.isFinite(start)) throw new RangeError("Audio needs the time it was heard");
       claim.check();
-      const adrift = start - (origin + ms(count));
+      const expected = origin + ms(count);
+      const adrift = start - expected;
+      // Audio lost across the end of this second is lost from the next one too.
+      const later = Math.max(0, Math.min(adrift, start - (second + 1) * 1000));
       if (origin === undefined) {
         begin(start);
-      } else if (Math.abs(whole ? shift + adrift : adrift) > BREAK_MS) {
+      } else if (Math.abs(adrift) > BREAK_MS || (whole && Math.abs(shift + adrift - later) > BREAK_MS)) {
         // Frequent small losses would otherwise fill the log.
         if (!inBreak) say(start / 1000, adrift > 0 ? "Audio is missing before this time." : "The time of the audio went back. The clock may have been set back.");
         inBreak = true;
         begin(start);
       } else {
         // A sound card's clock runs a little fast or slow, so follow the times given.
-        shift += adrift;
+        shift += adrift - later;
+        carried = later;
         origin += adrift;
         findEnd();
       }
