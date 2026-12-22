@@ -327,6 +327,32 @@ test("a second is written with at least 99% of its audio, and left out with less
   }
 });
 
+test("audio lost across a second's boundary counts against each second for its own part", (t) => {
+  // Each loss is [ms into the recording, ms lost]. Seconds 6 and 7 are the ones at stake.
+  for (const [losses, missing] of [
+    [[[6999, 9], [7500, 5]], ["07"]], // 1 ms from second 6, then 8 + 5 from second 7
+    [[[6500, 5], [6992, 9]], ["06"]], // 5 + 8 from second 6, 1 from second 7
+    [[[6500, 4], [6995, 9], [7500, 4]], []], // 9 ms from one and 8 from the other: both still have 99%
+    [[[6500, 1], [6992, 9], [7500, 8]], []], // 9 ms from each
+  ]) {
+    const { recorder, load, messages } = setup(t);
+    const start = Date.parse("2026-12-05T22:10:00Z");
+    let at = 0;
+    for (const [from, lost] of [...losses, [12000, 0]]) {
+      while (at < from) {
+        const length = Math.min(100, from - at);
+        recorder.add(sound(Math.round((length * RATE) / 1000)), start + at);
+        at += length;
+      }
+      at += lost;
+    }
+    recorder.end();
+    const seen = times(load("2026-12-05")).map((time) => time.slice(17, 19));
+    assert.deepEqual(["05", "06", "07"].filter((second) => !seen.includes(second)).slice(0, 1), missing, JSON.stringify(losses));
+    assert.equal(messages.length, missing.length);
+  }
+});
+
 test("a sound card whose clock runs a little fast or slow causes no gaps", (t) => {
   for (const speed of [1.002, 0.998]) {
     const { recorder, play, load, messages } = setup(t);
