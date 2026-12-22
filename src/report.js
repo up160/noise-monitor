@@ -38,8 +38,20 @@ export const lateLabel = (start, end = 7) => (end === 7 ? `after ${hourLabel(sta
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
+/**
+ * Whether a night's totals rest on something its report explains as uncertain: a session's start,
+ * a session that may be longer, or raised levels that were not counted.
+ */
+export const isUncertain = ({ sessions, unresolved = [] }) => (
+  unresolved.length > 0 || sessions.some((session) => session.uncertainStart || session.mayRun));
+
+/** The badge and its explanation on the overview pages. */
+export const UNCERTAIN_BADGE = '<span class="badge">Uncertain</span>';
+export const uncertainKey = (nights) => (nights.some((night) => night.error === undefined && isUncertain(night))
+  ? "<p>Nights marked “Uncertain” may have had more or less music than their figures show. Open the night’s report for the reason.</p>\n" : "");
+
 /** Headline figures from the same sessions, windows and gaps the tables show. */
-function summary({ sessions, windows, gaps, period, lateHour = 23, lateEndHour = 7 }) {
+function summary({ sessions, unresolved, windows, gaps, period, lateHour = 23, lateEndHour = 7 }) {
   const recorded = windows.reduce((total, window) => total + (Number(window.count) || 0), 0);
   const missing = gaps.reduce((total, gap) => total + gap.missingSeconds, 0);
   const music = sessions.reduce((total, session) => total + session.durationSeconds, 0);
@@ -53,7 +65,8 @@ function summary({ sessions, windows, gaps, period, lateHour = 23, lateEndHour =
     ...(period ? [["Recording period", `${period.first} to ${period.last} (first and last readings)`]] : []),
     ["Time recorded", duration(recorded)],
     ["Time missing", gaps.length ? `${duration(missing)} in ${plural(gaps.length, "gap")}` : "None"],
-    ["Music sessions", sessions.length ? `${sessions.length}, ${duration(music)} in total` : "None detected"],
+    ["Music sessions", (sessions.length ? `${sessions.length}, ${duration(music)} in total` : "None detected")
+      + (isUncertain({ sessions, unresolved }) ? " (uncertain: see the notes under “Music sessions”)" : "")],
     [`Running ${lateLabel(lateHour, lateEndHour)}`, sessions.length ? plural(late, "session") : "—"],
     ["Loudest session", loudest
       ? `LAeq ${level(loudest.laeq)} dB(A), LAmax ${level(loudest.lamax)} dB(A), starting ${loudest.start}`
@@ -106,7 +119,7 @@ export function renderReport({ sessions, unresolved = [], windows, gaps = [], cl
     return cell(before === after ? before : `${before} → ${after}`);
   };
   const gapRows = gaps.map((gap) => `<tr>${cell(gap.before)}${cell(gap.after)}${cell(duration(gap.missingSeconds))}${gapFiles ? filesCell(gap) : ""}</tr>`).join("\n");
-  const summaryRows = summary({ sessions, windows, gaps, period, lateHour, lateEndHour })
+  const summaryRows = summary({ sessions, unresolved, windows, gaps, period, lateHour, lateEndHour })
     .map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${prose(value)}</dd>`).join("\n");
   const windowRows = windows.map((window) => `<tr>${cell(window.start)}${cell(window.end)}${cell(window.count)}${level(window.laeq)}${level(window.lamax)}${level(window.la90)}${cell(window.complete ? "" : "Incomplete")}</tr>`).join("\n");
   return `<!DOCTYPE html>

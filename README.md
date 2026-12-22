@@ -31,7 +31,8 @@ night. A night that cannot be read is named on stderr and the exit code is 1, bu
 nights are still reported. An `index.html` in the same folder lists every night with a link,
 its recording period, music sessions, sessions after 23:00 and loudest LAeq, and marks any night
 that could not be reported. A `trends.html` beside it charts music minutes and loudest LAeq night by night, in date order of each night's first reading (with the table
-behind each chart). A night folder called `index` or `trends` is refused (exit 2) because its report would clash with the index.
+behind each chart). Both tables mark a night "Uncertain" when its totals rest on a session whose start is uncertain or that
+may be longer, or when raised levels were not counted; the night's own summary says so too, and its report gives the reason. A night folder called `index` or `trends` is refused (exit 2) because its report would clash with the index.
 
 If the readings contain a gap of four hours or more, the report opens with a warning that they
 look like several nights; report each night from its own folder instead.

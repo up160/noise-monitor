@@ -58,7 +58,8 @@ This phase is the analysis core only. It works on recorded or synthetic readings
   more than one night. It must also explain each uncertain start beside its session, give the longer times for a session that may
   be only the loudest part of music that began after other sound but no quiet, say that
   music throughout a recording would not be detected when no session was found, and list any
-  stretch after a long gap that stays raised with too little quiet to judge it against. Every time is shown in the offset in force at that moment, and "after
+  stretch after a long gap that stays raised with too little quiet to judge it against. The summary, and the
+  tables on `index.html` and `trends.html`, mark a night whose totals rest on any of these uncertain sessions or stretches. Every time is shown in the offset in force at that moment, and "after
   23:00" is judged in that local time.
 
 ## Acceptance Criteria

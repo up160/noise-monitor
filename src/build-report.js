@@ -6,7 +6,7 @@ import { windowLevels } from "./windows.js";
 import { analyseSessions } from "./sessions.js";
 import { renderReport } from "./report.js";
 
-/** Read the CSV files of one night and join them: { html, sessions, gaps, period }. Throws on bad input. */
+/** Read the CSV files of one night and join them: { html, sessions, unresolved, gaps, period }. Throws on bad input. */
 export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
   const files = inputs.map((input) => {
     try {
@@ -39,7 +39,7 @@ export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
     source: inputs.map((input) => basename(input)),
     calibrated: false,
   });
-  return { html, sessions, gaps, period };
+  return { html, sessions, unresolved, gaps, period };
 }
 
 /** Read the CSV files of one night, join them and return the report HTML. Throws on bad input. */
