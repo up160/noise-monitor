@@ -21,7 +21,8 @@ function measure(rate, samples) {
   return meter.take();
 }
 
-// Nominal frequency, A-weighting (dB), and the IEC 61672-1:2013 class 1 limits (+, −).
+// Nominal frequency, A-weighting (dB), and the limits used here (+, −). These are meant to be the
+// class 1 limits of IEC 61672-1:2013, but were entered from memory and not checked against it.
 const A_WEIGHTING = [
   [10, -70.4, 3, Infinity], [12.5, -63.4, 2.5, Infinity], [16, -56.7, 2, 4], [20, -50.5, 2, 2],
   [25, -44.7, 2, 1.5], [31.5, -39.4, 1.5, 1.5], [40, -34.6, 1, 1], [50, -30.2, 1, 1],
@@ -37,7 +38,7 @@ const A_WEIGHTING = [
 const exact = (nominal) => 1000 * 10 ** (Math.round(10 * Math.log10(nominal / 1000)) / 10);
 
 for (const rate of [44100, 48000, 96000]) {
-  test(`A-weighting is within class 1 limits at ${rate} Hz`, () => {
+  test(`A-weighting is within its limits at ${rate} Hz`, () => {
     for (const [nominal, weight, above, below] of A_WEIGHTING) {
       const { dba } = measure(rate, sine(rate, exact(nominal), 2));
       const error = dba - SINE_LEVEL - weight;
@@ -45,9 +46,10 @@ for (const rate of [44100, 48000, 96000]) {
     }
   });
 
-  test(`the 63 Hz and 125 Hz bands are within class 1 limits at ${rate} Hz`, () => {
-    // IEC 61260-1:2014 class 1: steps from the centre in octaves (powers of 10^0.3), and the
-    // least and greatest attenuation allowed there.
+  test(`the 63 Hz and 125 Hz bands are within their limits at ${rate} Hz`, () => {
+    // Steps from the centre in octaves (powers of 10^0.3), and the least and greatest attenuation
+    // allowed there. These are meant to be the class 1 limits of IEC 61260-1:2014, but were entered
+    // from memory and not checked against it.
     const LIMITS = [
       [0, -0.4, 0.4], [1 / 8, -0.4, 0.5], [1 / 4, -0.4, 0.7], [3 / 8, -0.4, 1.4],
       [0.499, -0.4, 5.3], [0.501, 1.6, Infinity], [1, 16.6, Infinity], [2, 40.5, Infinity],
