@@ -7,7 +7,7 @@ import { createLevelMeter } from "./pcm-levels.js";
 
 const HEADER = "timestamp,dba,band63,band125\n";
 /** After audio starts or restarts, the filters settle and arrival times are compared for this long. */
-const SETTLE_MS = 1000;
+const SETTLE_MS = 2000;
 /** Audio this much later or earlier than expected, and staying so, means time was lost or the clock moved. */
 const LATE_MS = 100;
 /** No audio for this long is a break, not a hold-up. */
@@ -203,6 +203,9 @@ export function createRecorder({ folder, rate, from, to, report, sync = fsyncSyn
   let origin;
   let count;
   let settleUntil;
+  // The latest of the start times that pieces allow while settling, and settling attempts that failed.
+  let latestOrigin;
+  let unsettled = 0;
   // The second being measured, the sample it ends at, and whether it was measured from its start.
   let second;
   let endsAt;
@@ -217,6 +220,7 @@ export function createRecorder({ folder, rate, from, to, report, sync = fsyncSyn
   const restart = (now) => {
     meter.reset();
     origin = Infinity;
+    latestOrigin = -Infinity;
     count = 0;
     settleUntil = now + SETTLE_MS;
     second = undefined;
@@ -242,7 +246,17 @@ export function createRecorder({ folder, rate, from, to, report, sync = fsyncSyn
     meter.add(samples);
     count += samples.length;
     origin = Math.min(origin, now - ms(count));
+    latestOrigin = Math.max(latestOrigin, now - ms(count));
     if (now < settleUntil) return;
+    if (latestOrigin - origin > LATE_MS) {
+      // Once may be a backlog. Again means the samples are not at the rate given, so every level
+      // would be wrong: 44.1 and 48 kHz drift apart by more than this while settling.
+      unsettled += 1;
+      if (unsettled === 2) say(now / 1000, `Audio is not arriving steadily at ${rate} samples a second, so nothing is recorded. Check that --rate matches the input.`);
+      restart(now);
+      return;
+    }
+    unsettled = 0;
     second = Math.floor((origin + ms(count)) / 1000);
     whole = false;
     leastLate = Infinity;

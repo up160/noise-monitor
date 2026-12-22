@@ -98,8 +98,8 @@ gets a folder named for the date it starts, holding one file per hour, so
 only one recorder can use a folder at a time.
 
 A second that was not measured in full is left out, so it shows as a gap in the report. That
-covers audio that stops or goes missing (0.1 s or more), about two seconds after each start
-while the filters settle, and input with no signal, as when macOS refuses the microphone. Input
+covers audio that stops or goes missing (0.1 s or more), about three seconds after each start
+while the filters settle, audio that does not arrive at the stated rate, and input with no signal, as when macOS refuses the microphone. Input
 that reaches full scale is kept, although its true level may be higher. Each problem is reported
 on stderr and in `recorder.log` in the recordings folder.
 
