@@ -5,6 +5,7 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- Audio lost across the boundary between two seconds counts against each for its own part (#89).
 - A recorder turns audio samples into hourly readings files, one folder per night, ready for the microphone helper (#77).
 - Levels can be computed from audio samples, ready for the recorder (#76).
 - Nights with uncertain music totals are marked in their summary, the index and the trends table (#72).
