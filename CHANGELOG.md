@@ -5,9 +5,10 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- A small macOS helper carries microphone audio to the recorder, with a command to run it (#78).
+- A recorder turns audio samples into hourly readings files, one folder per night (#77).
 - A readings file cut short by a crash or power cut no longer stops the night from being reported; the report says what was left out (#87).
 - Audio lost across the boundary between two seconds counts against each for its own part (#89).
-- A recorder turns audio samples into hourly readings files, one folder per night, ready for the microphone helper (#77).
 - Levels can be computed from audio samples, ready for the recorder (#76).
 - Nights with uncertain music totals are marked in their summary, the index and the trends table (#72).
 - Music that resumes after a recording gap or short pause is no longer missed (#65).

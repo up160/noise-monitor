@@ -4,7 +4,7 @@ Logs and analyses amplified-music noise from a nearby source. See `docs/spec.md`
 
 This phase is the **analysis core**: per-second sound-level readings go in, and windowed
 levels, detected music sessions and an HTML report come out. A recorder turns audio into those
-readings; the part that brings audio from the microphone to it is still to come (#78).
+readings, with a small macOS helper that brings it from the microphone.
 
 ```bash
 npm test
@@ -76,16 +76,37 @@ git-ignored, so real readings and reports stay out of version control. `npm run 
 
 ## Recording
 
+On a Mac, build the microphone helper once with Apple's Xcode Command Line Tools, then pipe it
+into the recorder (these hours are only an example):
+
+```bash
+swiftc -O capture/microphone.swift -o capture/microphone
+capture/microphone --rate 48000 | node src/record-cli.js recordings --rate 48000 --from 19:00 --to 08:00
+```
+
+macOS asks for microphone permission the first time. If the input runs at another rate, the
+helper says which one to give to both. `capture/microphone --list` names the input devices, and
+`--device NAME` picks one instead of the default. The helper sends audio only into a pipe, never
+to a file, and stops with a message if the device changes or goes quiet for good.
+
+`--from` and `--to` are the nightly hours, in local time, and have no default. They may run past
+midnight; giving the same time twice records all day, with a new night starting then. The
+recorder runs until stopped (Ctrl-C or a termination signal: exit 0). It exits 1 when the audio
+ends or nothing more can be written, and 2 for a usage error.
+
+The stream is mono 32-bit little-endian float samples and nothing else, with times taken from when
+they arrive. That is a proposal, still open in `docs/adr/0001-capture-architecture.md`. Audio that
+does not arrive at the stated rate is refused, because every level would be wrong.
+
 The recorder (`createRecorder` in `src/recorder.js`) turns audio samples into readings files, one
 folder per night with one file per hour, and drops the audio: only levels are ever written.
-`node src/cli.js recordings reports` then reports every night. There is no command to run it yet;
-that comes with the microphone helper (#78).
+`node src/cli.js recordings reports` then reports every night.
 
 Existing files are never changed, and only one recorder can use a folder at a time. A second that
 was not measured in full is left out, so it shows as a gap in the report. That covers missing
-audio (more than 10 ms in the second, which is 1%), the first second or two after each start while the filters settle, and input with no
+audio (more than 10 ms in the second, which is 1%), the first few seconds after each start, and input with no
 signal, as when macOS refuses the microphone. Input that reaches full scale is kept, although its
-true level may be higher. Each problem is noted in `recorder.log` in the recordings folder.
+true level may be higher. Each problem is noted in `recorder.log` in the recordings folder, and shown on stderr.
 
 Levels are relative to the loudest the input can carry, so they are negative.
 
