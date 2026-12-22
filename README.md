@@ -3,8 +3,8 @@
 Logs and analyses amplified-music noise from a nearby source. See `docs/spec.md`.
 
 This phase is the **analysis core**: per-second sound-level readings go in, and windowed
-levels, detected music sessions and an HTML report come out. Microphone capture comes in a
-later epic.
+levels, detected music sessions and an HTML report come out. A recorder turns live audio into
+those readings; the part that brings audio from the microphone to it is still to come (#78).
 
 ```bash
 npm test
@@ -67,6 +67,33 @@ Exit codes:
 
 Keep real readings under `recordings/` and write real output under `reports/`: both folders are
 git-ignored, so real readings and reports stay out of version control. `npm run fixtures` regenerates `test/fixtures/evening.csv`.
+
+## Recording
+
+```bash
+<audio> | node src/record-cli.js <recordings folder> --rate HZ --from HH:MM --to HH:MM
+```
+
+The recorder reads raw audio from standard input (mono, 32-bit little-endian floats at `--rate`
+samples a second, at least 44100), works out each second's levels and drops the audio. Only
+levels are ever written.
+
+`--from` and `--to` are the nightly hours, in local time, and have no default. They may run past
+midnight; giving the same time twice records all day, with a new night starting then. Each night
+gets a folder named for the date it starts, holding one file per hour, so
+`node src/cli.js recordings reports` reports every night. Existing files are never changed, and
+only one recorder can use a folder at a time.
+
+A second that was not measured in full is left out, so it shows as a gap in the report. That
+covers audio that stops or goes missing (0.1 s or more), about two seconds after each start
+while the filters settle, and input with no signal, as when macOS refuses the microphone. Input
+that reaches full scale is kept, although its true level may be higher. Each problem is reported
+on stderr and in `recorder.log` in the recordings folder.
+
+Levels are relative to the loudest the input can carry, so they are negative.
+
+It runs until stopped (Ctrl-C or a termination signal: exit 0). It exits 1 when the audio ends or
+nothing more can be written, and 2 for a usage error.
 
 ## How this repo is built
 
