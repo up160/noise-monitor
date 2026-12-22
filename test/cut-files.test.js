@@ -42,8 +42,8 @@ test("an empty file, and one cut at any point in its header, hold no readings", 
   for (const start of ["", "\uFEFF"]) {
     for (const header of [HEADER, HEADER.replace("\n", "\r\n")]) {
       for (let length = 0; length < header.length; length += 1) {
-        // A whole header is not cut short, even without its line break.
-        const cut = header.slice(0, length) === HEADER.trimEnd() ? null : length ? "header" : "empty";
+        const whole = header.slice(0, length).trimEnd() === HEADER.trimEnd();
+        const cut = whole ? "rows" : length ? "header" : "empty";
         assert.deepEqual(readFile(start + header.slice(0, length)), { readings: [], cut });
       }
     }
@@ -69,13 +69,14 @@ test("anything else wrong is still refused, with its line", () => {
 
 test("the report names each file cut short and what was left out, without its folder", (t) => {
   const { paths, directory } = setup(t, {
-    "a.csv": file("20"), "b.csv": `${file("21")}2026-12-05T21:00:05+00:00,-4`, "c.csv": HEADER.slice(0, 9), "d.csv": "", "e.csv": file("23"),
+    "a.csv": file("20"), "b.csv": `${file("21")}2026-12-05T21:00:05+00:00,-4`, "c.csv": HEADER.slice(0, 9), "d.csv": "", "e.csv": file("23"), "f.csv": HEADER.trimEnd(),
   });
   const { html, period } = buildNight(paths);
-  assert.match(html, /b\.csv ends partway through a row, so that row was left out/);
+  assert.match(html, /b\.csv has no line break after its last row, so that row was left out in case it was cut short/);
   assert.match(html, /c\.csv ends partway through its header, so it holds no readings/);
+  assert.match(html, /f\.csv stops right after its header, so it holds no readings/);
   assert.match(html, /d\.csv is empty, so it holds no readings/);
-  assert.doesNotMatch(html, /[ae]\.csv (ends|is empty)/);
+  assert.doesNotMatch(html, /[ae]\.csv (ends|has|stops|is empty)/);
   assert.ok(!html.includes(directory));
   assert.equal(period.last, "2026-12-05T23:00:04+00:00");
 });

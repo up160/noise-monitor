@@ -21,7 +21,7 @@ export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
   // An empty report would read as a quiet night, so input without readings gets none.
   if (readings.length === 0) {
     const several = inputs.length > 1;
-    throw new Error(files.some((file) => file.cut)
+    throw new Error(files.some((file) => file.cut && file.cut !== "rows")
       ? `No readings: ${several ? "no file holds a whole row, and at least one" : "the file"} was cut short`
       : `No readings: the ${several ? "files have headers" : "file has a header"} but no rows`);
   }

@@ -35,7 +35,7 @@ behind each chart). Both tables mark a night "Uncertain" when its totals rest on
 may be longer, or when raised levels were not counted; the night's own summary says so too, and its report gives the reason. A night folder called `index` or `trends` is refused (exit 2) because its report would clash with the index.
 
 If a crash or power cut left a file cut short, the night is still reported from the rest. A last row
-with no line break after it is left out, and a file that is empty or stops within its header holds
+with no line break after it is left out, and a file that is empty or stops at or within its header holds
 no readings. The report says which file and what was left out, and the overview pages mark the night
 "File cut short". A CSV from another program needs a line break after its last row, or that row is
 left out too.

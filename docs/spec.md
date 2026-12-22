@@ -30,7 +30,7 @@ readings on a Mac.
   levels, dB). Reject malformed rows with a precise error, and never silently drop data. The one
   exception is a file cut short, as by a crash or power cut: a last row with no line break after it
   is left out, even if it looks whole, because a number that lost its last digits looks like any
-  other; and a file that is empty or stops within its header holds no readings. The report names
+  other; and a file that is empty or stops at or within its header holds no readings. The report names
   each such file and what was left out, and `index.html` and `trends.html` mark the night. A
   night split across several files, listed or given as a folder of CSV files, is joined in
   time order; files that overlap in time are an error. A parent folder of night folders gives

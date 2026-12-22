@@ -54,15 +54,16 @@ const uncertainKey = (nights) => (nights.some((night) => night.error === undefin
 const isCut = ({ cutFiles = [] }) => cutFiles.length > 0;
 const CUT_BADGE = '<span class="badge">File cut short</span>';
 const cutKey = (nights) => (nights.some((night) => night.error === undefined && isCut(night))
-  ? "<p>Nights marked “File cut short” have a readings file that ends partway, as after a power cut. Open the night’s report for what was left out.</p>\n" : "");
+  ? "<p>Nights marked “File cut short” have a readings file that may have been cut short, as by a power cut. Open the night’s report for what was left out.</p>\n" : "");
 
 /** The badges for a night's doubts, and the explanations of those that a page's nights have. */
 export const nightBadges = (night) => [isUncertain(night) && UNCERTAIN_BADGE, isCut(night) && CUT_BADGE].filter(Boolean);
 export const badgeKeys = (nights) => uncertainKey(nights) + cutKey(nights);
 
 const CUT = {
-  row: "ends partway through a row, so that row was left out",
+  row: "has no line break after its last row, so that row was left out in case it was cut short",
   header: "ends partway through its header, so it holds no readings",
+  rows: "stops right after its header, so it holds no readings",
   empty: "is empty, so it holds no readings",
 };
 
@@ -119,7 +120,7 @@ export function renderReport({ sessions, unresolved = [], windows, gaps = [], cl
     + "or give a parent folder of night folders.",
   )}</p>\n` : "";
   const cutNotes = cutFiles.map(({ name, cut }) => `<p class="notice">${escapeHtml(
-    `${fileName(name)} ${CUT[cut]}. The recorder may have been stopped by a crash or a power cut.`,
+    `${fileName(name)} ${CUT[cut]}. This can happen after a crash or a power cut.`,
   )}</p>\n`).join("");
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
