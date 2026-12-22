@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { createArrivalClock } from "./arrival-clock.js";
 import { createRecorder, localTime } from "./recorder.js";
 
 const USAGE = "Usage: <audio> | node src/record-cli.js <recordings folder> --rate HZ --from HH:MM --to HH:MM";
@@ -15,7 +16,7 @@ function parseArguments(argv) {
     if (name) values[name] = arg === name ? argv[++index] : arg.slice(name.length + 1);
     else rest.push(arg);
   }
-  if (rest.length !== 1 || rest[0].startsWith("-")) return { error: USAGE };
+  if (OPTIONS.some((option) => values[option] === undefined) || rest.length !== 1 || rest[0].startsWith("-")) return { error: USAGE };
   const rate = /^\d+$/.test(values["--rate"] ?? "") ? Number(values["--rate"]) : undefined;
   return { folder: rest[0], rate, from: values["--from"], to: values["--to"] };
 }
@@ -33,9 +34,11 @@ function createDecoder() {
 }
 
 function record({ folder, ...options }) {
-  const report = (line) => {
-    process.stderr.write(`${line}\n`);
-    // Nobody watches stderr overnight, so problems are also kept beside the recordings.
+  const show = (line) => process.stderr.write(`${line}\n`);
+  /** Show a problem and keep it in the recorder's log, as the recorder does for its own. */
+  const report = (text) => {
+    const line = `${localTime(Math.floor(Date.now() / 1000))} ${text}`;
+    show(line);
     try {
       appendFileSync(join(folder, "recorder.log"), `${line}\n`);
     } catch (error) {
@@ -44,14 +47,15 @@ function record({ folder, ...options }) {
   };
   // Losing the terminal must not end the recording by itself.
   process.stderr.on("error", () => {});
-  const recorder = createRecorder({ folder, report, ...options });
+  const recorder = createRecorder({ folder, report: show, ...options });
+  const clock = createArrivalClock({ rate: options.rate, deliver: recorder.add, report });
   const decode = createDecoder();
   let ended = false;
   const stop = (code, reason) => {
     if (ended) return;
     ended = true;
     clearInterval(timer);
-    if (reason) report(`${localTime(Math.floor(Date.now() / 1000))} ${reason}`);
+    if (reason) report(reason);
     try {
       recorder.end();
     } catch (error) {
@@ -71,7 +75,7 @@ function record({ folder, ...options }) {
     }
   };
   const timer = setInterval(() => attempt(() => recorder.tick(Date.now())), 5000);
-  process.stdin.on("data", (bytes) => attempt(() => recorder.add(decode(bytes), Date.now())));
+  process.stdin.on("data", (bytes) => attempt(() => clock.add(decode(bytes), Date.now())));
   process.stdin.on("end", () => stop(1, "Recording stopped: the audio ended."));
   process.stdin.on("error", (error) => stop(1, `Recording stopped: ${error.message}`));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(0));

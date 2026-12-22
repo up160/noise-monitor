@@ -1,19 +1,15 @@
 import {
-  closeSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync,
-  utimesSync, writeFileSync, writeSync,
+  appendFileSync, closeSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync,
+  statSync, utimesSync, writeFileSync, writeSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { createLevelMeter } from "./pcm-levels.js";
 
 const HEADER = "timestamp,dba,band63,band125\n";
-/** After audio starts or restarts, the filters settle and arrival times are compared for this long. */
-const SETTLE_MS = 2000;
-/** Audio this much later or earlier than expected, and staying so, means time was lost or the clock moved. */
-const LATE_MS = 100;
-/** No audio for this long is a break, not a hold-up. */
-const STALL_MS = 1000;
-/** The most the running clock is adjusted each second, to follow a sound card that runs fast or slow. */
-const DRIFT_MS = 5;
+/** After audio starts or resumes, the filters need this long before levels are right. */
+const SETTLE_MS = 1000;
+/** Audio whose time is this far from where the last left off means some is missing or the clock moved. */
+const BREAK_MS = 20;
 /** Report audio that has stopped after this long. */
 const REPORT_STALL_MS = 3000;
 /** Flush to disk at least this often; `tick` must be called every few seconds. */
@@ -186,55 +182,43 @@ function createFiles({ folder, from, to, report, sync }) {
 }
 
 /**
- * Turn a stream of audio samples into readings files under `folder`, one folder per night.
- * `from` and `to` are the nightly hours as local "HH:MM". `add(samples, now)` takes the next
- * samples as they arrive, with the time in epoch milliseconds; `tick(now)` must be called every
- * few seconds, whether or not audio arrives; `end()` closes the files. `report(line)` receives
- * each problem as a line of text starting with its local time.
+ * Turn audio samples into readings files under `folder`, one folder per night. `rate` is the
+ * samples per second, and `from` and `to` are the nightly hours as local "HH:MM".
  *
- * The stream carries no times, so each sample's time comes from when it arrives. A second is
- * written only once audio after it has arrived on time, which shows that none went missing.
+ * `add(samples, start)` takes the next samples and the time the first was heard, in epoch
+ * milliseconds. How those times are known is up to the caller. Audio that does not follow on
+ * from the last leaves a gap. `tick(now)` must be called every few seconds, whether or not audio
+ * arrives; `end()` closes the files. Each problem is written to `recorder.log` in `folder`, and
+ * passed to `report`, as a line of text starting with its local time.
+ *
  * Samples are measured and dropped: only levels are ever written.
  */
-export function createRecorder({ folder, rate, from, to, report, sync = fsyncSync }) {
-  const hours = { from: minutes(from, "--from"), to: minutes(to, "--to") };
+export function createRecorder({ folder, rate, from, to, report = () => {}, sync = fsyncSync }) {
+  const hours = { from: minutes(from, "from"), to: minutes(to, "to") };
   const meter = createLevelMeter(rate);
-  const say = (second, text) => report(`${localTime(Math.floor(second))} ${text}`);
   mkdirSync(folder, { recursive: true });
   const lock = lockFolder(folder);
+  const say = (second, text) => {
+    const line = `${localTime(Math.floor(second))} ${text}`;
+    report(line);
+    appendFileSync(join(folder, "recorder.log"), `${line}\n`);
+  };
   const files = createFiles({ folder, ...hours, report: say, sync });
 
   const ms = (samples) => (samples * 1000) / rate;
   // Sample `count` of this run of audio is heard at `origin + ms(count)`.
   let origin;
-  let count;
-  let settleUntil;
-  // The latest of the start times that pieces allow while settling, and settling attempts that failed.
-  let latestOrigin;
-  let unsettled = 0;
+  let count = 0;
   // The second being measured, the sample it ends at, and whether it was measured from its start.
   let second;
   let endsAt;
   let whole;
-  // A finished second waiting for audio that arrives on time, and the least lateness since it ended.
-  let pending;
-  let leastLate;
-  let lastArrival;
+  let lastAudio;
   let stallReported = false;
   let fault = null;
 
-  const restart = (now) => {
-    meter.reset();
-    origin = Infinity;
-    latestOrigin = -Infinity;
-    count = 0;
-    settleUntil = now + SETTLE_MS;
-    second = undefined;
-    pending = undefined;
-  };
-
   /** Write a finished second, or report why it has no level. */
-  const finish = (result, now) => {
+  const finish = (result) => {
     const kind = result.invalid ? "invalid" : result.silent ? "silent" : null;
     if (kind !== fault && files.covers(result.second)) {
       if (kind === "silent") say(result.second, "There is no signal from the microphone, so nothing is recorded. Check microphone permission and the input device.");
@@ -242,94 +226,64 @@ export function createRecorder({ folder, rate, from, to, report, sync = fsyncSyn
       if (!kind) say(result.second, "The signal is back.");
       fault = kind;
     }
-    if (!kind) files.write(result.second, result, now);
+    if (!kind) files.write(result.second, result, (result.second + 1) * 1000);
   };
 
-  const nextEnd = () => { endsAt = Math.round(((second + 1) * 1000 - origin) * (rate / 1000)); };
-
-  const settle = (samples, now) => {
-    // The first pieces may be a backlog, so the earliest time any of them allows is the true one.
-    meter.add(samples);
-    count += samples.length;
-    origin = Math.min(origin, now - ms(count));
-    latestOrigin = Math.max(latestOrigin, now - ms(count));
-    if (now < settleUntil) return;
-    if (latestOrigin - origin > LATE_MS) {
-      // Once may be a backlog. Again means the samples are not at the rate given, so every level
-      // would be wrong: 44.1 and 48 kHz drift apart by more than this while settling.
-      unsettled += 1;
-      if (unsettled === 2) say(now / 1000, `Audio is not arriving steadily at ${rate} samples a second, so nothing is recorded. Check that --rate matches the input.`);
-      restart(now);
-      return;
-    }
-    unsettled = 0;
-    second = Math.floor((origin + ms(count)) / 1000);
+  const measure = (next) => {
+    second = next;
+    endsAt = Math.round(((second + 1) * 1000 - origin) * (rate / 1000));
+  };
+  /** Start afresh at a time: the first second written is the first whole one after settling. */
+  const begin = (start) => {
+    meter.reset();
+    origin = start;
+    count = 0;
     whole = false;
-    leastLate = Infinity;
-    nextEnd();
-  };
-
-  const run = (samples, now) => {
-    const late = now - (origin + ms(count + samples.length));
-    if (late > STALL_MS || late < -LATE_MS) {
-      say(now / 1000, late > 0 ? "Audio is arriving again after a break." : "The clock was set back, or audio arrived early. Recording starts afresh.");
-      restart(now);
-      settle(samples, now);
-      return;
-    }
-    const onTime = late <= LATE_MS;
-    leastLate = Math.min(leastLate, late);
-    if (onTime && pending) {
-      finish(pending, now);
-      pending = undefined;
-    }
-    let used = 0;
-    while (samples.length - used >= endsAt - count) {
-      const take = endsAt - count;
-      meter.add(samples.subarray(used, used + take));
-      used += take;
-      count = endsAt;
-      const result = { ...meter.take(), second };
-      if (pending) {
-        // A whole second went by with every piece late: audio is missing, not held up.
-        say(result.second, "Some audio went missing. Recording starts afresh.");
-        restart(now);
-        settle(samples.subarray(used), now);
-        return;
-      }
-      if (whole && onTime) finish(result, now);
-      else if (whole) pending = result;
-      if (result.invalid) {
-        restart(now);
-        settle(samples.subarray(used), now);
-        return;
-      }
-      origin += Math.max(-DRIFT_MS, Math.min(DRIFT_MS, leastLate));
-      leastLate = late;
-      second += 1;
-      whole = true;
-      nextEnd();
-    }
-    meter.add(samples.subarray(used));
-    count += samples.length - used;
+    measure(Math.ceil((start + SETTLE_MS) / 1000) - 1);
   };
 
   return {
-    add(samples, now) {
+    add(samples, start) {
       if (!samples.length) return;
-      if (lastArrival === undefined) restart(now);
-      lastArrival = now;
+      if (!Number.isFinite(start)) throw new RangeError("Audio needs the time it was heard");
+      const adrift = start - (origin + ms(count));
+      if (origin === undefined) {
+        begin(start);
+      } else if (Math.abs(adrift) > BREAK_MS) {
+        say(start / 1000, adrift > 0 ? "Audio is missing before this time." : "The time of the audio went back. The clock may have been set back.");
+        begin(start);
+      } else {
+        // A sound card's clock runs a little fast or slow, so follow the times given.
+        origin += adrift;
+      }
+      let used = 0;
+      while (samples.length - used >= endsAt - count) {
+        const take = endsAt - count;
+        meter.add(samples.subarray(used, used + take));
+        used += take;
+        count = endsAt;
+        const result = { ...meter.take(), second };
+        if (whole) finish(result);
+        if (whole && result.invalid) {
+          // Bad samples clear the filters, so they must settle again.
+          begin(origin + ms(count));
+        } else {
+          whole = true;
+          measure(second + 1);
+        }
+      }
+      meter.add(samples.subarray(used));
+      count += samples.length - used;
+      lastAudio = origin + ms(count);
       stallReported = false;
-      if (second === undefined) settle(samples, now);
-      else run(samples, now);
-      files.syncIfDue(now);
+      files.syncIfDue(lastAudio);
     },
     tick(now) {
       lock.refresh();
       files.syncIfDue(now);
-      if (lastArrival !== undefined && !stallReported && now - lastArrival >= REPORT_STALL_MS) {
+      if (lastAudio !== undefined && !stallReported && now - lastAudio >= REPORT_STALL_MS) {
         stallReported = true;
-        say(lastArrival / 1000, "No audio has arrived since this time.");
+        say(lastAudio / 1000, "No audio since this time.");
       }
     },
     end() {

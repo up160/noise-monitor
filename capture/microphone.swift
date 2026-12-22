@@ -1,5 +1,6 @@
 // Carries audio from an input device to the recorder: raw mono 32-bit float samples on standard
 // output, and nothing else. It computes no levels and writes no files (ADR-0001).
+// That the stream holds samples only, at a rate stated on both sides, is a proposal still open in ADR-0001.
 //
 // Build on a Mac with the Xcode Command Line Tools:
 //   swiftc -O capture/microphone.swift -o capture/microphone

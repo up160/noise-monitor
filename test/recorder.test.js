@@ -27,14 +27,14 @@ function setup(t, options = {}) {
   if (!options.folder) t.after(() => rmSync(folder, { recursive: true, force: true }));
   const messages = [];
   const recorder = createRecorder({ folder, rate: RATE, ...NIGHT, report: (text) => messages.push(text), ...options });
-  /** Deliver audio as it would arrive: pieces of 0.1 s, each at the moment its last sample was heard. */
-  const play = (from, seconds, { make = sound, late = 0, speed = 1 } = {}) => {
+  /** Give the recorder audio in pieces of 0.1 s, each with the time its first sample was heard. */
+  const play = (from, seconds, { make = sound, speed = 1 } = {}) => {
     const start = Date.parse(from);
-    for (let piece = 1; piece <= seconds * 10; piece += 1) {
-      recorder.add(make(RATE / 10), start + (piece * 100) / speed + late);
+    for (let piece = 0; piece < seconds * 10; piece += 1) {
+      recorder.add(make(RATE / 10), start + (piece * 100) / speed);
     }
   };
-  const nights = () => readdirSync(folder).filter((name) => !name.startsWith(".")).sort();
+  const nights = () => readdirSync(folder).filter((name) => /^\d/.test(name)).sort();
   const files = (night) => readdirSync(join(folder, night)).sort();
   const load = (night) => mergeReadings(files(night)
     .map((name) => ({ name, readings: parseReadings(readFileSync(join(folder, night, name), "utf8")) })));
@@ -48,8 +48,8 @@ test("audio becomes one reading per second that the existing report reads as it 
   recorder.end();
   assert.deepEqual(nights(), ["2026-12-05"]);
   const readings = load("2026-12-05");
-  // The first two or three seconds settle the filters and reach a whole second.
-  assert.equal(readings[0].timestamp, "2026-12-05T22:10:03+00:00");
+  // The filters settle over the first second.
+  assert.equal(readings[0].timestamp, "2026-12-05T22:10:01+00:00");
   assert.equal(readings.at(-1).timestamp, "2026-12-05T22:10:19+00:00");
   assert.deepEqual(readingGaps(readings), []);
   for (const { dba, band63, band125 } of readings) {
@@ -59,7 +59,7 @@ test("audio becomes one reading per second that the existing report reads as it 
     assert.ok(Math.abs(band125 - -36.99) < 0.3, String(band125));
   }
   const { period } = buildNight(files("2026-12-05").map((name) => join(folder, "2026-12-05", name)));
-  assert.equal(period.first, "2026-12-05T22:10:03+00:00");
+  assert.equal(period.first, "2026-12-05T22:10:01+00:00");
   assert.deepEqual(messages, []);
 });
 
@@ -71,8 +71,8 @@ test("a new file starts each hour, and times after midnight stay in the same nig
   recorder.end();
   assert.deepEqual(nights(), ["2026-12-05"]);
   assert.deepEqual(files("2026-12-05"), [
-    "2026-12-05T22-59-58+0000.csv", "2026-12-05T23-00-00+0000.csv",
-    "2026-12-06T00-00-00+0000.csv", "2026-12-06T07-59-58+0000.csv",
+    "2026-12-05T22-59-56+0000.csv", "2026-12-05T23-00-00+0000.csv",
+    "2026-12-06T00-00-00+0000.csv", "2026-12-06T07-59-56+0000.csv",
   ]);
   assert.equal(readingGaps(load("2026-12-05")).length, 2);
 });
@@ -81,10 +81,10 @@ test("the repeated hour of an autumn clock change gets its own file, in order", 
   const { recorder, play, files, load } = setup(t);
   play("2026-10-25T00:59:55Z", 10); // 01:59:55 summer time, then 01:00 again
   recorder.end();
-  assert.deepEqual(files("2026-10-24"), ["2026-10-25T01-00-00+0000.csv", "2026-10-25T01-59-58+0100.csv"]);
+  assert.deepEqual(files("2026-10-24"), ["2026-10-25T01-00-00+0000.csv", "2026-10-25T01-59-56+0100.csv"]);
   const readings = load("2026-10-24");
   assert.deepEqual(readingGaps(readings), []);
-  assert.equal(readings[0].timestamp, "2026-10-25T01:59:58+01:00");
+  assert.equal(readings[0].timestamp, "2026-10-25T01:59:56+01:00");
 });
 
 test("the skipped hour of a spring clock change leaves no gap", (t) => {
@@ -134,12 +134,12 @@ test("a restart in the same hour keeps the first file and does not overlap it", 
 test("an existing file with the same name is left alone", (t) => {
   const { folder, recorder, play, files } = setup(t);
   mkdirSync(join(folder, "2026-12-05"));
-  const path = join(folder, "2026-12-05", "2026-12-05T22-10-03+0000.csv");
+  const path = join(folder, "2026-12-05", "2026-12-05T22-10-01+0000.csv");
   writeFileSync(path, "timestamp,dba,band63,band125\n");
   play("2026-12-05T22:10:00Z", 5);
   recorder.end();
   assert.equal(readFileSync(path, "utf8"), "timestamp,dba,band63,band125\n");
-  assert.deepEqual(files("2026-12-05"), ["2026-12-05T22-10-03+0000-2.csv", "2026-12-05T22-10-03+0000.csv"]);
+  assert.deepEqual(files("2026-12-05"), ["2026-12-05T22-10-01+0000-2.csv", "2026-12-05T22-10-01+0000.csv"]);
 });
 
 test("a clock set back never repeats a time, in the same run or after a restart", (t) => {
@@ -193,12 +193,13 @@ test("audio that stops leaves a gap, and is reported while it is stopped", (t) =
   recorder.tick(Date.parse("2026-12-05T22:10:20Z"));
   recorder.tick(Date.parse("2026-12-05T22:10:25Z"));
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /22:10:10.*No audio/);
+  assert.match(messages[0], /22:10:10.*No audio since/);
   play("2026-12-05T22:12:00Z", 10);
   recorder.end();
   const readings = load("2026-12-05");
   assert.deepEqual(readingGaps(readings).map(({ before, after }) => [before, after]),
-    [["2026-12-05T22:10:09+00:00", "2026-12-05T22:12:03+00:00"]]);
+    [["2026-12-05T22:10:09+00:00", "2026-12-05T22:12:01+00:00"]]);
+  assert.match(messages[1], /22:12:00.*missing/);
 });
 
 test("audio that went missing within the stream leaves a gap instead of a short second", (t) => {
@@ -209,22 +210,8 @@ test("audio that went missing within the stream leaves a gap instead of a short 
   const seen = times(load("2026-12-05"));
   assert.ok(seen.includes("2026-12-05T22:10:09+00:00"));
   assert.ok(!seen.includes("2026-12-05T22:10:10+00:00"));
-  assert.ok(seen.includes("2026-12-05T22:10:18+00:00"));
-  assert.ok(messages.some((text) => /missing/.test(text)));
-});
-
-test("audio delivered late but complete leaves no gap", (t) => {
-  const { recorder, play, load, messages } = setup(t);
-  play("2026-12-05T22:10:00Z", 10);
-  // Held up for 0.6 s, then delivered at once.
-  const start = Date.parse("2026-12-05T22:10:10Z");
-  for (let piece = 0; piece < 6; piece += 1) recorder.add(sound(RATE / 10), start + 600);
-  play("2026-12-05T22:10:10.600Z", 9.4);
-  recorder.end();
-  const readings = load("2026-12-05");
-  assert.deepEqual(readingGaps(readings), []);
-  assert.equal(readings.at(-1).timestamp, "2026-12-05T22:10:19+00:00");
-  assert.deepEqual(messages, []);
+  assert.ok(seen.includes("2026-12-05T22:10:12+00:00"));
+  assert.ok(messages.some((text) => /22:10:10.*missing/.test(text)));
 });
 
 test("a sound card whose clock runs a little fast or slow causes no gaps", (t) => {
@@ -236,18 +223,6 @@ test("a sound card whose clock runs a little fast or slow causes no gaps", (t) =
     assert.deepEqual(readingGaps(readings), []);
     assert.equal(readings.at(-1).timestamp, `2026-12-05T22:11:${speed > 1 ? "38" : "39"}+00:00`);
     assert.deepEqual(messages, []);
-  }
-});
-
-test("audio that does not arrive at the stated rate is refused, not measured wrongly", (t) => {
-  // 48 kHz audio read as 44.1 kHz, and the other way round: every level would be wrong.
-  for (const speed of [48000 / 44100, 44100 / 48000]) {
-    const { recorder, play, nights, messages } = setup(t);
-    play("2026-12-05T22:10:00Z", 60, { speed });
-    recorder.end();
-    assert.deepEqual(nights(), []);
-    assert.equal(messages.length, 1);
-    assert.match(messages[0], /--rate/);
   }
 });
 
@@ -273,7 +248,7 @@ test("samples that are not numbers are reported and leave a gap", (t) => {
   recorder.end();
   const seen = times(load("2026-12-05"));
   assert.ok(!seen.includes("2026-12-05T22:10:05+00:00"));
-  assert.ok(seen.includes("2026-12-05T22:10:14+00:00"));
+  assert.ok(seen.includes("2026-12-05T22:10:07+00:00"));
   assert.ok(messages.some((text) => /could not be measured/.test(text)));
 });
 
@@ -287,7 +262,7 @@ test("clipped input is kept, reported at the first second, and counted for the f
   assert.match(messages[0], /22:10:05.*full scale/);
   recorder.end();
   assert.equal(messages.length, 2);
-  assert.match(messages[1], /^\S+ 3 seconds in 2026-12-05T22-10-03\+0000\.csv.*full scale/);
+  assert.match(messages[1], /^\S+ 3 seconds in 2026-12-05T22-10-01\+0000\.csv.*full scale/);
   assert.deepEqual(readingGaps(load("2026-12-05")), []);
 });
 
@@ -297,7 +272,7 @@ test("readings reach the disk within a minute, even when audio has stopped", (t)
   play("2026-12-05T22:10:00Z", 5);
   // Every reading is in the file at once, so a crash of the recorder loses none.
   const path = join(folder, "2026-12-05", files("2026-12-05")[0]);
-  assert.equal(parseReadings(readFileSync(path, "utf8")).length, 2);
+  assert.equal(parseReadings(readFileSync(path, "utf8")).length, 4);
   assert.equal(syncs, 0);
   recorder.tick(Date.parse("2026-12-05T22:10:35Z"));
   assert.equal(syncs, 1);
@@ -317,6 +292,21 @@ test("only readings are written: no audio, and no file beyond the hourly CSVs", 
   for (const row of readFileSync(join(folder, "2026-12-05", name), "utf8").trim().split("\n").slice(1)) {
     assert.match(row, /^2026-12-05T22:10:\d\d\+00:00(,-?\d+\.\d\d){3}$/);
   }
+});
+
+test("each problem is kept in recorder.log beside the recordings", (t) => {
+  const { folder, recorder, play, messages } = setup(t);
+  play("2026-12-05T22:10:00Z", 5, { make: (count) => new Float32Array(count) });
+  play("2026-12-05T22:10:05Z", 5);
+  recorder.end();
+  assert.equal(messages.length, 2);
+  assert.equal(readFileSync(join(folder, "recorder.log"), "utf8"), `${messages.join("\n")}\n`);
+});
+
+test("audio without a time is refused", (t) => {
+  const { recorder } = setup(t);
+  assert.throws(() => recorder.add(sound(100)), /time/);
+  recorder.end();
 });
 
 test("hours and sample rate are checked", (t) => {

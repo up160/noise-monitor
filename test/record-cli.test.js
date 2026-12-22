@@ -25,12 +25,12 @@ function start(t, args) {
   return { child, folder, output, closed: once(child, "close") };
 }
 
-/** Send live audio for a while, in pieces that split samples across writes. */
-async function play(child, seconds, make = (n) => 0.1 * Math.sin((2 * Math.PI * 440 * n) / RATE)) {
+/** Send live audio, in pieces that split samples across writes, until `done` or a minute is up. */
+async function play(child, done, make = (n) => 0.1 * Math.sin((2 * Math.PI * 440 * n) / RATE)) {
   const began = Date.now();
   let sent = 0;
-  while (sent < seconds * RATE) {
-    const due = Math.min(seconds * RATE, Math.floor(((Date.now() - began) / 1000) * RATE));
+  while (!done() && Date.now() - began < 60000) {
+    const due = Math.floor(((Date.now() - began) / 1000) * RATE);
     const bytes = Buffer.alloc((due - sent) * 4);
     for (let n = sent; n < due; n += 1) bytes.writeFloatLE(make(n), (n - sent) * 4);
     child.stdin.write(bytes.subarray(0, 4001));
@@ -40,17 +40,18 @@ async function play(child, seconds, make = (n) => 0.1 * Math.sin((2 * Math.PI * 
   }
 }
 
-const nightFiles = (folder) => readdirSync(folder, { withFileTypes: true })
+const nightFiles = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }) : [])
   .filter((entry) => entry.isDirectory())
   .flatMap(({ name }) => readdirSync(join(folder, name)).map((file) => join(folder, name, file)));
+const recorded = (folder) => nightFiles(folder).flatMap((path) => parseReadings(readFileSync(path, "utf8")));
 
 test("live audio on standard input is recorded until the recorder is stopped", async (t) => {
   const { child, folder, output, closed } = start(t);
-  await play(child, 6);
+  await play(child, () => recorded(folder).length >= 2);
   child.kill("SIGTERM");
   const [code] = await closed;
   assert.equal(code, 0, output.stderr);
-  const readings = nightFiles(folder).flatMap((path) => parseReadings(readFileSync(path, "utf8")));
+  const readings = recorded(folder);
   assert.ok(readings.length >= 2, `${readings.length} readings; ${output.stderr}`);
   assert.equal(output.stdout, "");
   assert.ok(!existsSync(join(folder, ".recorder-lock")));
@@ -58,7 +59,7 @@ test("live audio on standard input is recorded until the recorder is stopped", a
 
 test("silence is reported on stderr and in recorder.log, and audio that ends is a failure", async (t) => {
   const { child, folder, output, closed } = start(t);
-  await play(child, 4, () => 0);
+  await play(child, () => /no signal/i.test(output.stderr), () => 0);
   child.stdin.end();
   const [code] = await closed;
   assert.equal(code, 1);
@@ -70,8 +71,8 @@ test("silence is reported on stderr and in recorder.log, and audio that ends is 
 
 test("usage errors exit 2 and say what is wrong", async (t) => {
   for (const [args, message] of [
-    [[], /Usage/], [["out", "--rate", "48000"], /--from/], [["out", "--rate", "x", ...HOURS], /rate/i],
-    [["out", "--rate", "48000", "--from", "25:00", "--to", "08:00"], /--from/],
+    [[], /Usage/], [["out", "--rate", "48000"], /--from/], [["out", "--rate", "x", ...HOURS], /sample rate/i],
+    [["out", "--rate", "48000", "--from", "25:00", "--to", "08:00"], /from must be/],
     [["out", "extra", "--rate", "48000", ...HOURS], /Usage/], [["out", "--bogus", "1", ...HOURS], /Usage/],
   ]) {
     const { output, closed } = start(t, args);
