@@ -1,9 +1,13 @@
 // Local time matters here: nights, hours and clock changes. Set before any Date is used.
 process.env.TZ = "Europe/London";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import test from "node:test";
 import { buildNight } from "../src/build-report.js";
 import { mergeReadings, parseReadings, readingGaps } from "../src/readings.js";
@@ -157,32 +161,101 @@ test("a clock set back never repeats a time, in the same run or after a restart"
   assert.equal(second.messages.filter((text) => /already recorded/.test(text)).length, 1);
 });
 
-test("a second recorder on the same folder is refused until the first ends", (t) => {
-  const { folder, recorder } = setup(t);
-  const lock = join(folder, ".recorder-lock");
-  // The lock of a live process other than this one: this test's parent.
-  writeFileSync(lock, String(process.ppid));
-  assert.throws(() => createRecorder({ folder, rate: RATE, ...NIGHT, report() {} }), /already recording/);
+/** The files recorders use to claim a folder. */
+const claims = (folder) => readdirSync(folder).filter((name) => name.endsWith(".lock"));
+
+test("a second recorder on the same folder is refused, and the first stops if it loses its claim", (t) => {
+  const { folder, recorder, play } = setup(t);
+  play("2026-12-05T22:10:00Z", 5);
+  assert.throws(() => setup(t, { folder }), /already recording/);
+  recorder.tick(Date.now());
+  // As when this process was frozen so long that another took its claim for a crash.
+  rmSync(join(folder, claims(folder)[0]));
   assert.throws(() => recorder.tick(Date.now()), /another recorder/i);
   recorder.end();
-  // It is not this recorder's lock to remove.
-  assert.equal(readFileSync(lock, "utf8"), String(process.ppid));
-});
-
-test("a second recorder in the same process is refused too", (t) => {
-  const { folder, recorder } = setup(t);
-  assert.throws(() => setup(t, { folder }), /already recording/);
-  recorder.end();
   setup(t, { folder }).recorder.end();
+  assert.deepEqual(claims(folder), []);
 });
 
-test("a lock left by a crash does not stop the next recording", (t) => {
+test("a claim left by a crash does not stop the next recording", (t) => {
   const { folder, recorder } = setup(t);
   recorder.end();
-  writeFileSync(join(folder, ".recorder-lock"), "999999999");
+  const old = new Date(Date.now() - 120000);
+  // A process that is gone, one that has reused the ID but is not refreshing, and this one's own ID.
+  for (const pid of [999999999, process.ppid, process.pid]) {
+    writeFileSync(join(folder, `.recorder-${pid}-0.lock`), "");
+  }
+  utimesSync(join(folder, `.recorder-${process.ppid}-0.lock`), old, old);
   const next = setup(t, { folder });
+  assert.equal(claims(folder).length, 1);
   next.recorder.end();
-  assert.ok(!readdirSync(folder).includes(".recorder-lock"));
+  assert.deepEqual(claims(folder), []);
+});
+
+test("of several recorders started at the same moment, exactly one records", async (t) => {
+  const program = `
+    import { createInterface } from "node:readline";
+    import { createRecorder } from ${JSON.stringify(new URL("../src/recorder.js", import.meta.url).href)};
+    let recorder;
+    for await (const line of createInterface({ input: process.stdin })) {
+      if (line === "end") { recorder?.end(); recorder = undefined; console.log("ended"); continue; }
+      const [folder, at] = line.split("|");
+      while (Date.now() < Number(at)) {}
+      try {
+        recorder = createRecorder({ folder, rate: 48000, from: "12:00", to: "12:00" });
+        console.log("recording");
+      } catch (error) { console.log(error.message.includes("already recording") ? "refused" : error.message); }
+    }`;
+  const children = Array.from({ length: 4 }, () => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: ["pipe", "pipe", "inherit"] });
+    t.after(() => child.kill());
+    return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
+  });
+  const ask = (text) => Promise.all(children.map(async ({ child, lines }) => {
+    child.stdin.write(`${text}\n`);
+    return (await lines.next()).value;
+  }));
+  await ask("end"); // all are up
+  for (let round = 0; round < 10; round += 1) {
+    const folder = mkdtempSync(join(tmpdir(), "recorder-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    writeFileSync(join(folder, ".recorder-999999999-0.lock"), ""); // left by a crash
+    const results = await ask(`${folder}|${Date.now() + 20}`);
+    assert.deepEqual(results.sort(), ["recording", "refused", "refused", "refused"], `round ${round}`);
+    await ask("end");
+  }
+});
+
+test("a full disk leaves only whole rows, and no empty file", (t) => {
+  const full = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+  let room = 0;
+  const write = (fd, text) => {
+    if (room > 0) {
+      room -= 1;
+      return writeSync(fd, text);
+    }
+    writeSync(fd, text.slice(0, 20)); // what fits
+    return full();
+  };
+  const first = setup(t, { write });
+  assert.throws(() => first.play("2026-12-05T22:10:00Z", 5), /ENOSPC/);
+  first.recorder.end();
+  assert.deepEqual(first.files("2026-12-05"), []);
+  room = 3;
+  const second = setup(t, { folder: first.folder, write });
+  assert.throws(() => second.play("2026-12-05T22:20:00Z", 8), /ENOSPC/);
+  second.recorder.end();
+  assert.equal(second.load("2026-12-05").length, 3);
+});
+
+test("a log that cannot be written does not stop the recording", (t) => {
+  const { folder, recorder, play, load, messages } = setup(t);
+  mkdirSync(join(folder, "recorder.log"));
+  play("2026-12-05T22:10:00Z", 5, { make: (count) => new Float32Array(count) });
+  play("2026-12-05T22:10:05Z", 5);
+  recorder.end();
+  assert.equal(load("2026-12-05").length, 5);
+  assert.ok(messages.some((text) => /recorder\.log could not be written/.test(text)));
 });
 
 test("audio that stops leaves a gap, and is reported while it is stopped", (t) => {
@@ -238,6 +311,18 @@ test("silent input is reported once and never written as quiet", (t) => {
   assert.match(messages[1], /signal is back/i);
   recorder.end();
   assert.equal(load("2026-12-05")[0].timestamp, "2026-12-05T22:10:10+00:00");
+});
+
+test("input that stays silent is reported again each night", (t) => {
+  const { recorder, play, messages } = setup(t);
+  const make = (count) => new Float32Array(count);
+  for (const day of ["05", "06", "07"]) {
+    play(`2026-12-${day}T22:10:00Z`, 5, { make });
+    play(`2026-12-${day}T23:10:00Z`, 5, { make });
+  }
+  recorder.end();
+  assert.deepEqual(messages.filter((text) => /no signal/.test(text)).map((text) => text.slice(0, 10)),
+    ["2026-12-05", "2026-12-06", "2026-12-07"]);
 });
 
 test("samples that are not numbers are reported and leave a gap", (t) => {

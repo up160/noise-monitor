@@ -94,3 +94,18 @@ test("audio at another rate than stated is never passed on, and is reported once
     assert.match(messages[0], /--rate/);
   }
 });
+
+test("audio at another rate is never passed on, whatever the size and timing of its pieces", () => {
+  // Pieces of 20 to 340 ms, each arriving up to 30 ms late, for ten minutes at a time.
+  let seed = 1;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const [real, stated] of [[48000, 44100], [44100, 48000], [96000, 88200], [88200, 96000], [96000, 48000]]) {
+    for (const size of [0.02, 0.1, 0.34]) {
+      let passed = 0;
+      const clock = createArrivalClock({ rate: stated, deliver: () => { passed += 1; }, report() {} });
+      const samples = new Float32Array(Math.round(real * size));
+      for (let n = 1; n * size < 600; n += 1) clock.add(samples, START + n * size * 1000 + random() * 30);
+      assert.equal(passed, 0, `${real} Hz stated as ${stated}, pieces of ${size} s`);
+    }
+  }
+});

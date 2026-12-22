@@ -54,7 +54,7 @@ test("live audio on standard input is recorded until the recorder is stopped", a
   const readings = recorded(folder);
   assert.ok(readings.length >= 2, `${readings.length} readings; ${output.stderr}`);
   assert.equal(output.stdout, "");
-  assert.ok(!existsSync(join(folder, ".recorder-lock")));
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".lock")), []);
 });
 
 test("silence is reported on stderr and in recorder.log, and audio that ends is a failure", async (t) => {

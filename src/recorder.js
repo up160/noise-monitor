@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   appendFileSync, closeSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync,
   statSync, utimesSync, writeFileSync, writeSync,
@@ -14,8 +15,10 @@ const BREAK_MS = 20;
 const REPORT_STALL_MS = 3000;
 /** Flush to disk at least this often; `tick` must be called every few seconds. */
 const SYNC_MS = 30000;
-/** A lock not refreshed for this long was left by a crash. */
-const LOCK_STALE_MS = 60000;
+/** A claim on the folder not refreshed for this long was left by a crash. */
+const CLAIM_STALE_MS = 60000;
+/** How long to go on trying to claim the folder. */
+const CLAIM_RETRY_MS = 300;
 
 const two = (value) => String(value).padStart(2, "0");
 
@@ -57,48 +60,69 @@ function latestReading(folder) {
   return latest;
 }
 
-/** The locks held by this process. One with its process ID that is not here was left before a restart. */
+/** The claims held by this process. One with its process ID that is not here was left before a restart. */
 const held = new Set();
+const CLAIM = /^\.recorder-(\d+)-[\w-]+\.lock$/;
 
-/** Hold the recordings folder for one recorder, so that two can never write overlapping files. */
-function lockFolder(folder) {
-  const path = join(resolve(folder), ".recorder-lock");
-  const own = String(process.pid);
-  const holder = () => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
-  const alive = (pid) => {
+/**
+ * Claim the recordings folder for one recorder, so that two can never write overlapping files.
+ * Each recorder adds a claim file of its own and only then looks for others, so of two that start
+ * together at least one sees the other. A recorder that sees a live claim takes its own back.
+ */
+function claimFolder(folder) {
+  const own = join(resolve(folder), `.recorder-${process.pid}-${randomUUID()}.lock`);
+  const isLive = (name) => {
+    const path = join(resolve(folder), name);
+    const pid = Number(CLAIM.exec(name)[1]);
+    if (pid === process.pid) return held.has(path);
     try {
-      return process.kill(Number(pid), 0);
+      if (Date.now() - statSync(path).mtimeMs >= CLAIM_STALE_MS) return false;
+      return process.kill(pid, 0);
     } catch (error) {
       return error.code === "EPERM";
     }
   };
-  try {
-    writeFileSync(path, own, { flag: "wx" });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    const pid = holder();
-    const live = pid === own ? held.has(path) : /^[1-9]\d*$/.test(pid ?? "") && alive(pid);
-    if (live && Date.now() - statSync(path).mtimeMs < LOCK_STALE_MS) {
-      throw new Error(`Another recorder is already recording into ${folder}`);
-    }
-    rmSync(path, { force: true });
-    writeFileSync(path, own, { flag: "wx" });
+  const othersLive = () => readdirSync(folder)
+    .filter((name) => CLAIM.test(name) && join(resolve(folder), name) !== own)
+    .filter((name) => {
+      const live = isLive(name);
+      if (!live) rmSync(join(folder, name), { force: true });
+      return live;
+    }).length > 0;
+
+  const giveUpAt = Date.now() + CLAIM_RETRY_MS;
+  for (;;) {
+    writeFileSync(own, "", { flag: "wx" });
+    if (!othersLive()) break;
+    rmSync(own, { force: true });
+    if (Date.now() >= giveUpAt) throw new Error(`Another recorder is already recording into ${folder}`);
+    // Several starting together may all have stood aside, so try again after a different wait each.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 35);
   }
-  held.add(path);
+  held.add(own);
+  let refreshed = Date.now();
+  const refresh = () => {
+    try {
+      utimesSync(own, new Date(), new Date());
+    } catch (error) {
+      if (error.code === "ENOENT") throw new Error(`Another recorder has taken over ${folder}`);
+      throw error;
+    }
+    refreshed = Date.now();
+  };
   return {
-    refresh() {
-      if (holder() !== own) throw new Error(`Another recorder has taken over ${folder}`);
-      utimesSync(path, new Date(), new Date());
-    },
+    refresh,
+    /** Check the claim before writing, if this process may have been frozen long enough to lose it. */
+    check: () => { if (Math.abs(Date.now() - refreshed) >= CLAIM_STALE_MS / 2) refresh(); },
     release() {
-      held.delete(path);
-      if (holder() === own) rmSync(path, { force: true });
+      held.delete(own);
+      rmSync(own, { force: true });
     },
   };
 }
 
 /** Write readings to hourly files in night folders: never over an existing file, never out of order. */
-function createFiles({ folder, from, to, report, sync }) {
+function createFiles({ folder, from, to, report, sync, write }) {
   let night;
   let latest;
   let file;
@@ -131,17 +155,24 @@ function createFiles({ folder, from, to, report, sync }) {
   };
   const append = (text) => {
     try {
-      if (writeSync(file.fd, text) !== text.length) throw new Error("The disk took only part of a reading");
+      if (write(file.fd, text) !== text.length) throw new Error("The disk took only part of a reading");
       file.size += text.length;
     } catch (error) {
       // A full disk can leave half a row, which would make the whole night unreadable.
       ftruncateSync(file.fd, file.size);
+      if (!file.size) {
+        // The report refuses a night with an empty file in it. This one is new and holds nothing.
+        const { fd, name } = file;
+        file = undefined;
+        closeSync(fd);
+        rmSync(join(folder, night, name));
+      }
       throw error;
     }
   };
 
   return {
-    covers: (second) => nightOf(localTime(second), from, to) !== null,
+    nightAt: (second) => nightOf(localTime(second), from, to),
     write(second, { dba, band63, band125, clipped }, now) {
       const local = localTime(second);
       const itsNight = nightOf(local, from, to);
@@ -193,17 +224,21 @@ function createFiles({ folder, from, to, report, sync }) {
  *
  * Samples are measured and dropped: only levels are ever written.
  */
-export function createRecorder({ folder, rate, from, to, report = () => {}, sync = fsyncSync }) {
+export function createRecorder({ folder, rate, from, to, report = () => {}, sync = fsyncSync, write = writeSync }) {
   const hours = { from: minutes(from, "from"), to: minutes(to, "to") };
   const meter = createLevelMeter(rate);
   mkdirSync(folder, { recursive: true });
-  const lock = lockFolder(folder);
+  const claim = claimFolder(folder);
   const say = (second, text) => {
     const line = `${localTime(Math.floor(second))} ${text}`;
     report(line);
-    appendFileSync(join(folder, "recorder.log"), `${line}\n`);
+    try {
+      appendFileSync(join(folder, "recorder.log"), `${line}\n`);
+    } catch (error) {
+      report(`recorder.log could not be written: ${error.message}`);
+    }
   };
-  const files = createFiles({ folder, ...hours, report: say, sync });
+  const files = createFiles({ folder, ...hours, report: say, sync, write });
 
   const ms = (samples) => (samples * 1000) / rate;
   // Sample `count` of this run of audio is heard at `origin + ms(count)`.
@@ -215,16 +250,20 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
   let whole;
   let lastAudio;
   let stallReported = false;
+  // What is wrong with the input, and the night it was last reported for.
   let fault = null;
+  let faultNight = null;
 
   /** Write a finished second, or report why it has no level. */
   const finish = (result) => {
     const kind = result.invalid ? "invalid" : result.silent ? "silent" : null;
-    if (kind !== fault && files.covers(result.second)) {
+    const night = files.nightAt(result.second);
+    if (night !== null && (kind !== fault || (kind && night !== faultNight))) {
       if (kind === "silent") say(result.second, "There is no signal from the microphone, so nothing is recorded. Check microphone permission and the input device.");
       if (kind === "invalid") say(result.second, "The audio could not be measured: some samples were not numbers.");
       if (!kind) say(result.second, "The signal is back.");
       fault = kind;
+      faultNight = night;
     }
     if (!kind) files.write(result.second, result, (result.second + 1) * 1000);
   };
@@ -246,6 +285,7 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
     add(samples, start) {
       if (!samples.length) return;
       if (!Number.isFinite(start)) throw new RangeError("Audio needs the time it was heard");
+      claim.check();
       const adrift = start - (origin + ms(count));
       if (origin === undefined) {
         begin(start);
@@ -279,7 +319,7 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
       files.syncIfDue(lastAudio);
     },
     tick(now) {
-      lock.refresh();
+      claim.refresh();
       files.syncIfDue(now);
       if (lastAudio !== undefined && !stallReported && now - lastAudio >= REPORT_STALL_MS) {
         stallReported = true;
@@ -290,7 +330,7 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
       try {
         files.close();
       } finally {
-        lock.release();
+        claim.release();
       }
     },
   };
