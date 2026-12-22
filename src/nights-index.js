@@ -1,5 +1,5 @@
 import { nightBreaks } from "./readings.js";
-import { isUncertain, lateLabel, uncertainKey, UNCERTAIN_BADGE } from "./report.js";
+import { badgeKeys, lateLabel, nightBadges } from "./report.js";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -10,7 +10,7 @@ function escapeHtml(value) {
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 /**
- * Render an index of nights. Each night is { name, file, sessions, unresolved, gaps, period } or, if it could
+ * Render an index of nights. Each night is { name, file, sessions, unresolved, gaps, period, cutFiles } or, if it could
  * not be read, { name, error }. Self-contained, with every value escaped.
  */
 export function renderIndex(nights, lateHour = 23, lateEndHour = 7) {
@@ -25,7 +25,7 @@ export function renderIndex(nights, lateHour = 23, lateEndHour = 7) {
     return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a></td>`
       + `<td class="time">${escapeHtml(night.period.first)}</td><td class="time">${escapeHtml(night.period.last)}</td>`
       + `${cell(night.sessions.length)}${cell(late)}${cell(loudest === undefined ? "—" : loudest.toFixed(1))}`
-      + `<td>${[long && '<span class="badge">Several nights?</span>', isUncertain(night) && UNCERTAIN_BADGE].filter(Boolean).join(" ")}</td></tr>`;
+      + `<td>${[long && '<span class="badge">Several nights?</span>', ...nightBadges(night)].filter(Boolean).join(" ")}</td></tr>`;
   }).join("\n");
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -50,7 +50,7 @@ export function renderIndex(nights, lateHour = 23, lateEndHour = 7) {
 <h1>Noise monitoring: nights</h1>
 <p class="notice">Levels are relative: readings come from an uncalibrated microphone.</p>
 <p><a href="trends.html">Trends across these nights</a></p>
-${uncertainKey(nights)}<div class="table-wrap"><table>
+${badgeKeys(nights)}<div class="table-wrap"><table>
 <caption>One report per night</caption>
 <thead><tr><th scope="col">Night</th><th scope="col">First reading</th><th scope="col">Last reading</th><th scope="col">Music sessions</th><th scope="col">${capital(lateLabel(lateHour, lateEndHour))}</th><th scope="col">Loudest LAeq dB(A)</th><th scope="col">Note</th></tr></thead>
 <tbody>

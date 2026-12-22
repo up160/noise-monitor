@@ -46,9 +46,26 @@ export const isUncertain = ({ sessions, unresolved = [] }) => (
   unresolved.length > 0 || sessions.some((session) => session.uncertainStart || session.mayRun));
 
 /** The badge and its explanation on the overview pages. */
-export const UNCERTAIN_BADGE = '<span class="badge">Uncertain</span>';
-export const uncertainKey = (nights) => (nights.some((night) => night.error === undefined && isUncertain(night))
+const UNCERTAIN_BADGE = '<span class="badge">Uncertain</span>';
+const uncertainKey = (nights) => (nights.some((night) => night.error === undefined && isUncertain(night))
   ? "<p>Nights marked “Uncertain” may have had more or less music than their figures show. Open the night’s report for the reason.</p>\n" : "");
+
+/** Whether a crash or power cut left one of the night's files cut short, and how the overview pages say so. */
+const isCut = ({ cutFiles = [] }) => cutFiles.length > 0;
+const CUT_BADGE = '<span class="badge">File cut short</span>';
+const cutKey = (nights) => (nights.some((night) => night.error === undefined && isCut(night))
+  ? "<p>Nights marked “File cut short” have a readings file that may have been cut short, as by a power cut. Open the night’s report for what was left out.</p>\n" : "");
+
+/** The badges for a night's doubts, and the explanations of those that a page's nights have. */
+export const nightBadges = (night) => [isUncertain(night) && UNCERTAIN_BADGE, isCut(night) && CUT_BADGE].filter(Boolean);
+export const badgeKeys = (nights) => uncertainKey(nights) + cutKey(nights);
+
+const CUT = {
+  row: "has no line break after its last row, so that row was left out in case it was cut short",
+  header: "ends partway through its header, so it holds no readings",
+  rows: "stops right after its header, so it holds no readings",
+  empty: "is empty, so it holds no readings",
+};
 
 /** Headline figures from the same sessions, windows and gaps the tables show. */
 function summary({ sessions, unresolved, windows, gaps, period, lateHour = 23, lateEndHour = 7 }) {
@@ -90,7 +107,7 @@ const widerNote = ({ start, end }) => (
   `May be longer: judged against the quiet after it, this session would run from ${start} to ${end}.`);
 
 /** Render a self-contained report with escaped text, no external resources and no source path. */
-export function renderReport({ sessions, unresolved = [], windows, gaps = [], clockChanges = [], period, lateHour = 23, lateEndHour = 7, source, calibrated }) {
+export function renderReport({ sessions, unresolved = [], windows, gaps = [], clockChanges = [], cutFiles = [], period, lateHour = 23, lateEndHour = 7, source, calibrated }) {
   const clockNotes = clockChanges.map((change) => `<p class="notice">${prose(
     `Clocks changed from ${change.from} to ${change.to}: the last reading at ${change.from} was ${change.lastBefore} `
     + `and the first at ${change.to} was ${change.firstAfter}. Times are shown in the offset in force at each moment.`,
@@ -102,6 +119,9 @@ export function renderReport({ sessions, unresolved = [], windows, gaps = [], cl
     + "Levels, windows and sessions below are mixed across them; report each night from its own folder, "
     + "or give a parent folder of night folders.",
   )}</p>\n` : "";
+  const cutNotes = cutFiles.map(({ name, cut }) => `<p class="notice">${escapeHtml(
+    `${fileName(name)} ${CUT[cut]}. This can happen after a crash or a power cut.`,
+  )}</p>\n`).join("");
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
   const level = (value) => cell(value === null ? "—" : typeof value === "number" ? value.toFixed(1) : value);
   const sessionRows = sessions.map((session) => `<tr>${cell(session.start)}${cell(session.end)}${cell(duration(session.durationSeconds))}${level(session.laeq)}${level(session.lamax)}<td>${session.lateNight ? '<span class="badge">Late night</span>' : ""}${
@@ -155,7 +175,7 @@ export function renderReport({ sessions, unresolved = [], windows, gaps = [], cl
 <p class="notice">${escapeHtml(calibrated === true
     ? "Levels are from a calibrated microphone."
     : "Levels are relative: readings come from an uncalibrated microphone.")}</p>
-${mixedNote}${clockNotes}<h2>Summary</h2>
+${mixedNote}${clockNotes}${cutNotes}<h2>Summary</h2>
 <dl class="summary">
 ${summaryRows}
 </dl>
