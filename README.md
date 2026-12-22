@@ -70,11 +70,6 @@ git-ignored, so real readings and reports stay out of version control. `npm run 
 
 ## How this repo is built
 
-The repo is developed by the AI engineering system (`up160/ai-engineering-system`):
-
-- Work is authorised by epic. An issue labelled `epic` with the `epic:active` label is
-  worked through unattended.
-- `.ai/` holds the pinned engine version, workflow contract, permission policy and adapter
-  policy.
-- `skills/` is the canonical skills set, pinned at the version in `.ai/project.yml`. Don't
-  edit it by hand; it is replaced when the pin moves.
+Work is tracked in GitHub issues, and each change is one pull request with a separate review.
+`AGENTS.md` holds the rules for coding agents. `.ai/` holds settings for an automated runner,
+which is switched off.
