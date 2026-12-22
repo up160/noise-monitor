@@ -169,6 +169,13 @@ test("a second recorder on the same folder is refused until the first ends", (t)
   assert.equal(readFileSync(lock, "utf8"), String(process.ppid));
 });
 
+test("a second recorder in the same process is refused too", (t) => {
+  const { folder, recorder } = setup(t);
+  assert.throws(() => setup(t, { folder }), /already recording/);
+  recorder.end();
+  setup(t, { folder }).recorder.end();
+});
+
 test("a lock left by a crash does not stop the next recording", (t) => {
   const { folder, recorder } = setup(t);
   recorder.end();

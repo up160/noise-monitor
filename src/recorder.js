@@ -2,7 +2,7 @@ import {
   closeSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync,
   utimesSync, writeFileSync, writeSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createLevelMeter } from "./pcm-levels.js";
 
 const HEADER = "timestamp,dba,band63,band125\n";
@@ -61,9 +61,12 @@ function latestReading(folder) {
   return latest;
 }
 
+/** The locks held by this process. One with its process ID that is not here was left before a restart. */
+const held = new Set();
+
 /** Hold the recordings folder for one recorder, so that two can never write overlapping files. */
 function lockFolder(folder) {
-  const path = join(folder, ".recorder-lock");
+  const path = join(resolve(folder), ".recorder-lock");
   const own = String(process.pid);
   const holder = () => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
   const alive = (pid) => {
@@ -78,18 +81,21 @@ function lockFolder(folder) {
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
     const pid = holder();
-    if (pid !== own && /^[1-9]\d*$/.test(pid ?? "") && alive(pid) && Date.now() - statSync(path).mtimeMs < LOCK_STALE_MS) {
+    const live = pid === own ? held.has(path) : /^[1-9]\d*$/.test(pid ?? "") && alive(pid);
+    if (live && Date.now() - statSync(path).mtimeMs < LOCK_STALE_MS) {
       throw new Error(`Another recorder is already recording into ${folder}`);
     }
     rmSync(path, { force: true });
     writeFileSync(path, own, { flag: "wx" });
   }
+  held.add(path);
   return {
     refresh() {
       if (holder() !== own) throw new Error(`Another recorder has taken over ${folder}`);
       utimesSync(path, new Date(), new Date());
     },
     release() {
+      held.delete(path);
       if (holder() === own) rmSync(path, { force: true });
     },
   };
