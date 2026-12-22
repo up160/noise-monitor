@@ -5,6 +5,7 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+- A small macOS helper carries microphone audio to the recorder (#78).
 - A recorder turns audio piped into it into hourly readings files, one folder per night (#77).
 - Levels can be computed from audio samples, ready for the recorder (#76).
 - Nights with uncertain music totals are marked in their summary, the index and the trends table (#72).
