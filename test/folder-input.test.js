@@ -7,10 +7,15 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
-const [header, ...rows] = readFileSync(new URL("fixtures/evening.csv", import.meta.url), "utf8").trimEnd().split("\n");
+const [header, ...rows] = readFileSync(new URL("fixtures/evening.csv", import.meta.url), "utf8")
+  .trimEnd()
+  .split("\n");
 const csv = (part) => `${header}\n${part.join("\n")}\n`;
 const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
-const cuts = [rows.findIndex((row) => row.startsWith("2026-10-23T20:15:00")), rows.findIndex((row) => row.startsWith("2026-10-23T21:10:00"))];
+const cuts = [
+  rows.findIndex((row) => row.startsWith("2026-10-23T20:15:00")),
+  rows.findIndex((row) => row.startsWith("2026-10-23T21:10:00")),
+];
 const parts = [rows.slice(0, cuts[0]), rows.slice(cuts[0], cuts[1]), rows.slice(cuts[1])];
 
 function inTemp(callback) {

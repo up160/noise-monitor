@@ -3,7 +3,14 @@ process.env.TZ = "Europe/London";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
-  mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, writeSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +29,9 @@ function sound(count, amplitude = 0.1) {
   return Float32Array.from({ length: count }, () => {
     phase += 1;
     const t = (2 * Math.PI * phase) / RATE;
-    return amplitude * (0.5 * Math.sin(1000 * t) + 0.3 * Math.sin(63 * t) + 0.2 * Math.sin(125 * t));
+    return (
+      amplitude * (0.5 * Math.sin(1000 * t) + 0.3 * Math.sin(63 * t) + 0.2 * Math.sin(125 * t))
+    );
   });
 }
 
@@ -30,7 +39,13 @@ function setup(t, options = {}) {
   const folder = options.folder ?? mkdtempSync(join(tmpdir(), "recorder-"));
   if (!options.folder) t.after(() => rmSync(folder, { recursive: true, force: true }));
   const messages = [];
-  const recorder = createRecorder({ folder, rate: RATE, ...NIGHT, report: (text) => messages.push(text), ...options });
+  const recorder = createRecorder({
+    folder,
+    rate: RATE,
+    ...NIGHT,
+    report: (text) => messages.push(text),
+    ...options,
+  });
   /** Give the recorder audio in pieces of 0.1 s, each with the time its first sample was heard. */
   const play = (from, seconds, { make = sound, speed = 1 } = {}) => {
     const start = Date.parse(from);
@@ -38,10 +53,18 @@ function setup(t, options = {}) {
       recorder.add(make(RATE / 10), start + (piece * 100) / speed);
     }
   };
-  const nights = () => readdirSync(folder).filter((name) => /^\d/.test(name)).sort();
+  const nights = () =>
+    readdirSync(folder)
+      .filter((name) => /^\d/.test(name))
+      .sort();
   const files = (night) => readdirSync(join(folder, night)).sort();
-  const load = (night) => mergeReadings(files(night)
-    .map((name) => ({ name, readings: parseReadings(readFileSync(join(folder, night, name), "utf8")) })));
+  const load = (night) =>
+    mergeReadings(
+      files(night).map((name) => ({
+        name,
+        readings: parseReadings(readFileSync(join(folder, night, name), "utf8")),
+      })),
+    );
   return { folder, recorder, messages, play, nights, files, load };
 }
 const times = (readings) => readings.map((reading) => reading.timestamp);
@@ -62,7 +85,9 @@ test("audio becomes one reading per second that the existing report reads as it 
     assert.ok(Math.abs(band63 - -33.47) < 0.3, String(band63));
     assert.ok(Math.abs(band125 - -36.99) < 0.3, String(band125));
   }
-  const { period } = buildNight(files("2026-12-05").map((name) => join(folder, "2026-12-05", name)));
+  const { period } = buildNight(
+    files("2026-12-05").map((name) => join(folder, "2026-12-05", name)),
+  );
   assert.equal(period.first, "2026-12-05T22:10:01+00:00");
   assert.deepEqual(messages, []);
 });
@@ -75,8 +100,10 @@ test("a new file starts each hour, and times after midnight stay in the same nig
   recorder.end();
   assert.deepEqual(nights(), ["2026-12-05"]);
   assert.deepEqual(files("2026-12-05"), [
-    "2026-12-05T22-59-56+0000.csv", "2026-12-05T23-00-00+0000.csv",
-    "2026-12-06T00-00-00+0000.csv", "2026-12-06T07-59-56+0000.csv",
+    "2026-12-05T22-59-56+0000.csv",
+    "2026-12-05T23-00-00+0000.csv",
+    "2026-12-06T00-00-00+0000.csv",
+    "2026-12-06T07-59-56+0000.csv",
   ]);
   assert.equal(readingGaps(load("2026-12-05")).length, 2);
 });
@@ -85,7 +112,10 @@ test("the repeated hour of an autumn clock change gets its own file, in order", 
   const { recorder, play, files, load } = setup(t);
   play("2026-10-25T00:59:55Z", 10); // 01:59:55 summer time, then 01:00 again
   recorder.end();
-  assert.deepEqual(files("2026-10-24"), ["2026-10-25T01-00-00+0000.csv", "2026-10-25T01-59-56+0100.csv"]);
+  assert.deepEqual(files("2026-10-24"), [
+    "2026-10-25T01-00-00+0000.csv",
+    "2026-10-25T01-59-56+0100.csv",
+  ]);
   const readings = load("2026-10-24");
   assert.deepEqual(readingGaps(readings), []);
   assert.equal(readings[0].timestamp, "2026-10-25T01:59:56+01:00");
@@ -143,7 +173,10 @@ test("an existing file with the same name is left alone", (t) => {
   play("2026-12-05T22:10:00Z", 5);
   recorder.end();
   assert.equal(readFileSync(path, "utf8"), "timestamp,dba,band63,band125\n");
-  assert.deepEqual(files("2026-12-05"), ["2026-12-05T22-10-01+0000-2.csv", "2026-12-05T22-10-01+0000.csv"]);
+  assert.deepEqual(files("2026-12-05"), [
+    "2026-12-05T22-10-01+0000-2.csv",
+    "2026-12-05T22-10-01+0000.csv",
+  ]);
 });
 
 test("a clock set back never repeats a time, in the same run or after a restart", (t) => {
@@ -217,27 +250,38 @@ test("of several recorders started at the same moment, exactly one records", asy
       } catch (error) { console.log(error.message.includes("already recording") ? "refused" : error.message); }
     }`;
   const children = Array.from({ length: 4 }, () => {
-    const child = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: ["pipe", "pipe", "inherit"] });
+    const child = spawn(process.execPath, ["--input-type=module", "-e", program], {
+      stdio: ["pipe", "pipe", "inherit"],
+    });
     t.after(() => child.kill());
     return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
   });
-  const ask = (text) => Promise.all(children.map(async ({ child, lines }) => {
-    child.stdin.write(`${text}\n`);
-    return (await lines.next()).value;
-  }));
+  const ask = (text) =>
+    Promise.all(
+      children.map(async ({ child, lines }) => {
+        child.stdin.write(`${text}\n`);
+        return (await lines.next()).value;
+      }),
+    );
   await ask("end"); // all are up
   for (let round = 0; round < 10; round += 1) {
     const folder = mkdtempSync(join(tmpdir(), "recorder-"));
     t.after(() => rmSync(folder, { recursive: true, force: true }));
     writeFileSync(join(folder, ".recorder-999999999-0.lock"), ""); // left by a crash
     const results = await ask(`${folder}|${Date.now() + 20}`);
-    assert.deepEqual(results.sort(), ["recording", "refused", "refused", "refused"], `round ${round}`);
+    assert.deepEqual(
+      results.sort(),
+      ["recording", "refused", "refused", "refused"],
+      `round ${round}`,
+    );
     await ask("end");
   }
 });
 
 test("a full disk leaves only whole rows, and no empty file", (t) => {
-  const full = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+  const full = () => {
+    throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+  };
   let room = 0;
   const write = (fd, text) => {
     if (room > 0) {
@@ -280,8 +324,10 @@ test("audio that stops leaves a gap, and is reported while it is stopped", (t) =
   play("2026-12-05T22:12:00Z", 10);
   recorder.end();
   const readings = load("2026-12-05");
-  assert.deepEqual(readingGaps(readings).map(({ before, after }) => [before, after]),
-    [["2026-12-05T22:10:09+00:00", "2026-12-05T22:12:01+00:00"]]);
+  assert.deepEqual(
+    readingGaps(readings).map(({ before, after }) => [before, after]),
+    [["2026-12-05T22:10:09+00:00", "2026-12-05T22:12:01+00:00"]],
+  );
   assert.match(messages[1], /22:12:00.*missing/);
 });
 
@@ -299,7 +345,13 @@ test("audio that went missing within the stream leaves a gap instead of a short 
 
 test("losses too small to notice one at a time still leave out every second they add up in", (t) => {
   // Pieces of audio and how much is lost before one in so many, in ms: from 5% to half of the audio.
-  for (const [piece, lost, every] of [[100, 19, 1], [10, 10, 1], [10, 1, 1], [10, 0.5, 1], [512 / 48, 512 / 48, 20]]) {
+  for (const [piece, lost, every] of [
+    [100, 19, 1],
+    [10, 10, 1],
+    [10, 1, 1],
+    [10, 0.5, 1],
+    [512 / 48, 512 / 48, 20],
+  ]) {
     const { recorder, play, load, messages } = setup(t);
     play("2026-12-05T22:10:00Z", 5);
     let now = Date.parse("2026-12-05T22:10:05Z");
@@ -310,19 +362,30 @@ test("losses too small to notice one at a time still leave out every second they
       now += (samples.length * 1000) / RATE;
     }
     recorder.end();
-    assert.equal(load("2026-12-05").at(-1).timestamp, "2026-12-05T22:10:04+00:00", `${lost} ms before one in ${every}`);
+    assert.equal(
+      load("2026-12-05").at(-1).timestamp,
+      "2026-12-05T22:10:04+00:00",
+      `${lost} ms before one in ${every}`,
+    );
     assert.equal(messages.filter((text) => /missing/.test(text)).length, 1);
   }
 });
 
 test("a second is written with at least 99% of its audio, and left out with less", (t) => {
-  for (const [lost, kept] of [[4, true], [6, false]]) {
+  for (const [lost, kept] of [
+    [4, true],
+    [6, false],
+  ]) {
     const { recorder, play, load, messages } = setup(t);
     play("2026-12-05T22:10:00Z", 5.3);
     play(new Date(Date.parse("2026-12-05T22:10:05.300Z") + lost).toISOString(), 0.4);
     play(new Date(Date.parse("2026-12-05T22:10:05.700Z") + 2 * lost).toISOString(), 5);
     recorder.end();
-    assert.equal(times(load("2026-12-05")).includes("2026-12-05T22:10:05+00:00"), kept, `${2 * lost} ms lost`);
+    assert.equal(
+      times(load("2026-12-05")).includes("2026-12-05T22:10:05+00:00"),
+      kept,
+      `${2 * lost} ms lost`,
+    );
     assert.equal(messages.length, kept ? 0 : 1);
   }
 });
@@ -330,10 +393,36 @@ test("a second is written with at least 99% of its audio, and left out with less
 test("audio lost across a second's boundary counts against each second for its own part", (t) => {
   // Each loss is [ms into the recording, ms lost]. Seconds 6 and 7 are the ones at stake.
   for (const [losses, missing] of [
-    [[[6999, 9], [7500, 5]], ["07"]], // 1 ms from second 6, then 8 + 5 from second 7
-    [[[6500, 5], [6992, 9]], ["06"]], // 5 + 8 from second 6, 1 from second 7
-    [[[6500, 4], [6995, 9], [7500, 4]], []], // 9 ms from one and 8 from the other: both still have 99%
-    [[[6500, 1], [6992, 9], [7500, 8]], []], // 9 ms from each
+    [
+      [
+        [6999, 9],
+        [7500, 5],
+      ],
+      ["07"],
+    ], // 1 ms from second 6, then 8 + 5 from second 7
+    [
+      [
+        [6500, 5],
+        [6992, 9],
+      ],
+      ["06"],
+    ], // 5 + 8 from second 6, 1 from second 7
+    [
+      [
+        [6500, 4],
+        [6995, 9],
+        [7500, 4],
+      ],
+      [],
+    ], // 9 ms from one and 8 from the other: both still have 99%
+    [
+      [
+        [6500, 1],
+        [6992, 9],
+        [7500, 8],
+      ],
+      [],
+    ], // 9 ms from each
   ]) {
     const { recorder, load, messages } = setup(t);
     const start = Date.parse("2026-12-05T22:10:00Z");
@@ -348,7 +437,11 @@ test("audio lost across a second's boundary counts against each second for its o
     }
     recorder.end();
     const seen = times(load("2026-12-05")).map((time) => time.slice(17, 19));
-    assert.deepEqual(["05", "06", "07"].filter((second) => !seen.includes(second)).slice(0, 1), missing, JSON.stringify(losses));
+    assert.deepEqual(
+      ["05", "06", "07"].filter((second) => !seen.includes(second)).slice(0, 1),
+      missing,
+      JSON.stringify(losses),
+    );
     assert.equal(messages.length, missing.length);
   }
 });
@@ -387,8 +480,10 @@ test("input that stays silent is reported again each night", (t) => {
     play(`2026-12-${day}T23:10:00Z`, 5, { make });
   }
   recorder.end();
-  assert.deepEqual(messages.filter((text) => /no signal/.test(text)).map((text) => text.slice(0, 10)),
-    ["2026-12-05", "2026-12-06", "2026-12-07"]);
+  assert.deepEqual(
+    messages.filter((text) => /no signal/.test(text)).map((text) => text.slice(0, 10)),
+    ["2026-12-05", "2026-12-06", "2026-12-07"],
+  );
 });
 
 test("samples that are not numbers are reported and leave a gap", (t) => {
@@ -419,7 +514,11 @@ test("clipped input is kept, reported at the first second, and counted for the f
 
 test("readings reach the disk within a minute, even when audio has stopped", (t) => {
   let syncs = 0;
-  const { folder, recorder, play, files } = setup(t, { sync: () => { syncs += 1; } });
+  const { folder, recorder, play, files } = setup(t, {
+    sync: () => {
+      syncs += 1;
+    },
+  });
   play("2026-12-05T22:10:00Z", 5);
   // Every reading is in the file at once, so a crash of the recorder loses none.
   const path = join(folder, "2026-12-05", files("2026-12-05")[0]);
@@ -440,7 +539,10 @@ test("only readings are written: no audio, and no file beyond the hourly CSVs", 
   recorder.end();
   assert.deepEqual(readdirSync(folder), ["2026-12-05"]);
   const [name] = files("2026-12-05");
-  for (const row of readFileSync(join(folder, "2026-12-05", name), "utf8").trim().split("\n").slice(1)) {
+  for (const row of readFileSync(join(folder, "2026-12-05", name), "utf8")
+    .trim()
+    .split("\n")
+    .slice(1)) {
     assert.match(row, /^2026-12-05T22:10:\d\d\+00:00(,-?\d+\.\d\d){3}$/);
   }
 });
@@ -464,7 +566,10 @@ test("hours and sample rate are checked", (t) => {
   const { folder, recorder } = setup(t);
   recorder.end();
   for (const options of [{ from: undefined }, { to: "24:00" }, { from: "7pm" }, { rate: 100 }]) {
-    assert.throws(() => createRecorder({ folder, rate: RATE, ...NIGHT, report() {}, ...options }), RangeError);
+    assert.throws(
+      () => createRecorder({ folder, rate: RATE, ...NIGHT, report() {}, ...options }),
+      RangeError,
+    );
   }
   // A refused start leaves no lock behind.
   assert.deepEqual(readdirSync(folder), []);

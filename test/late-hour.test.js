@@ -14,7 +14,7 @@ function report(extra) {
   const directory = mkdtempSync(join(tmpdir(), "noise-monitor-late-"));
   try {
     const out = join(directory, "r.html");
-    const result = run([...extra.before ?? [], evening, out, ...extra.after ?? []]);
+    const result = run([...(extra.before ?? []), evening, out, ...(extra.after ?? [])]);
     return { result, html: result.status === 0 ? readFileSync(out, "utf8") : undefined };
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -47,7 +47,12 @@ test("--late-end-hour changes the window and its wording; equal hours are refuse
   assert.match(custom.html, /Running between 20:00 and 22:00/);
   const seven = report({ before: ["--late-hour=7", "--late-end-hour=9"] });
   assert.equal(seven.result.status, 0, seven.result.stderr);
-  for (const args of [["--late-hour=5", "--late-end-hour=5"], ["--late-end-hour=7"].concat("--late-hour=7"), ["--late-end-hour=24"], ["--late-end-hour=x"]]) {
+  for (const args of [
+    ["--late-hour=5", "--late-end-hour=5"],
+    ["--late-end-hour=7"].concat("--late-hour=7"),
+    ["--late-end-hour=24"],
+    ["--late-end-hour=x"],
+  ]) {
     const { result } = report({ before: args });
     assert.equal(result.status, 2, args.join(" "));
     assert.match(result.stderr, /--late/);

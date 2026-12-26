@@ -10,18 +10,25 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
  */
 export function renderIndex(nights, lateHour = 23, lateEndHour = 7) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
-  const rows = nights.map((night) => {
-    if (night.error !== undefined) {
-      return `<tr>${cell(night.name)}<td colspan="6">Not reported: ${escapeHtml(night.error)}</td></tr>`;
-    }
-    const late = night.sessions.filter((session) => session.lateNight).length;
-    const loudest = night.sessions.reduce((best, session) => (best === undefined || session.laeq > best ? session.laeq : best), undefined);
-    const long = nightBreaks(night.gaps).length;
-    return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a></td>`
-      + `<td class="time">${escapeHtml(night.period.first)}</td><td class="time">${escapeHtml(night.period.last)}</td>`
-      + `${cell(night.sessions.length)}${cell(late)}${cell(loudest === undefined ? "—" : loudest.toFixed(1))}`
-      + `<td>${[long && '<span class="badge">Several nights?</span>', ...nightBadges(night)].filter(Boolean).join(" ")}</td></tr>`;
-  }).join("\n");
+  const rows = nights
+    .map((night) => {
+      if (night.error !== undefined) {
+        return `<tr>${cell(night.name)}<td colspan="6">Not reported: ${escapeHtml(night.error)}</td></tr>`;
+      }
+      const late = night.sessions.filter((session) => session.lateNight).length;
+      const loudest = night.sessions.reduce(
+        (best, session) => (best === undefined || session.laeq > best ? session.laeq : best),
+        undefined,
+      );
+      const long = nightBreaks(night.gaps).length;
+      return (
+        `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a></td>` +
+        `<td class="time">${escapeHtml(night.period.first)}</td><td class="time">${escapeHtml(night.period.last)}</td>` +
+        `${cell(night.sessions.length)}${cell(late)}${cell(loudest === undefined ? "—" : loudest.toFixed(1))}` +
+        `<td>${[long && '<span class="badge">Several nights?</span>', ...nightBadges(night)].filter(Boolean).join(" ")}</td></tr>`
+      );
+    })
+    .join("\n");
   return `<!DOCTYPE html>
 <html lang="en-GB">
 <head>

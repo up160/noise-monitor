@@ -18,10 +18,17 @@ function readingsAt(start, levels) {
 test("constant 50 dBA produces 50.0 for all levels in a complete window", () => {
   const readings = readingsAt("2026-10-23T19:00:00+00:00", Array(900).fill(50));
   const original = structuredClone(readings);
-  assert.deepEqual(windowLevels(readings), [{
-    start: "2026-10-23T19:00:00+00:00", end: "2026-10-23T19:15:00+00:00",
-    count: 900, complete: true, laeq: 50.0, lamax: 50.0, la90: 50.0,
-  }]);
+  assert.deepEqual(windowLevels(readings), [
+    {
+      start: "2026-10-23T19:00:00+00:00",
+      end: "2026-10-23T19:15:00+00:00",
+      count: 900,
+      complete: true,
+      laeq: 50.0,
+      lamax: 50.0,
+      la90: 50.0,
+    },
+  ]);
   assert.deepEqual(readings, original);
 });
 
@@ -35,10 +42,15 @@ test("one minute at 60 dBA among fourteen at 40 dBA uses the energy average", ()
 });
 
 test("evening fixture marks only its five-minute gap window incomplete", () => {
-  const readings = parseReadings(readFileSync(new URL("fixtures/evening.csv", import.meta.url), "utf8"));
+  const readings = parseReadings(
+    readFileSync(new URL("fixtures/evening.csv", import.meta.url), "utf8"),
+  );
   const windows = windowLevels(readings);
   assert.equal(windows.length, 24);
-  assert.equal(windows.reduce((sum, window) => sum + window.count, 0), readings.length);
+  assert.equal(
+    windows.reduce((sum, window) => sum + window.count, 0),
+    readings.length,
+  );
   const incomplete = windows.filter((window) => !window.complete);
   assert.equal(incomplete.length, 1);
   assert.equal(incomplete[0].start, "2026-10-23T21:00:00+00:00");
@@ -56,20 +68,51 @@ for (const offset of ["Z", "+05:40", "-03:20"]) {
       ...readingsAt(`2026-10-24T00:30:00${offset}`, [60]),
     ];
     assert.deepEqual(windowLevels(readings), [
-      { start: `2026-10-23T23:45:00${offset}`, end: `2026-10-24T00:00:00${offset}`,
-        count: 1, complete: false, laeq: 40, lamax: 40, la90: 40 },
-      { start: `2026-10-24T00:00:00${offset}`, end: `2026-10-24T00:15:00${offset}`,
-        count: 0, complete: false, laeq: null, lamax: null, la90: null },
-      { start: `2026-10-24T00:15:00${offset}`, end: `2026-10-24T00:30:00${offset}`,
-        count: 0, complete: false, laeq: null, lamax: null, la90: null },
-      { start: `2026-10-24T00:30:00${offset}`, end: `2026-10-24T00:45:00${offset}`,
-        count: 1, complete: false, laeq: 60, lamax: 60, la90: 60 },
+      {
+        start: `2026-10-23T23:45:00${offset}`,
+        end: `2026-10-24T00:00:00${offset}`,
+        count: 1,
+        complete: false,
+        laeq: 40,
+        lamax: 40,
+        la90: 40,
+      },
+      {
+        start: `2026-10-24T00:00:00${offset}`,
+        end: `2026-10-24T00:15:00${offset}`,
+        count: 0,
+        complete: false,
+        laeq: null,
+        lamax: null,
+        la90: null,
+      },
+      {
+        start: `2026-10-24T00:15:00${offset}`,
+        end: `2026-10-24T00:30:00${offset}`,
+        count: 0,
+        complete: false,
+        laeq: null,
+        lamax: null,
+        la90: null,
+      },
+      {
+        start: `2026-10-24T00:30:00${offset}`,
+        end: `2026-10-24T00:45:00${offset}`,
+        count: 1,
+        complete: false,
+        laeq: 60,
+        lamax: 60,
+        la90: 60,
+      },
     ]);
   });
 }
 
 test("completeness starts at exactly 80% and partial windows retain their levels", () => {
-  for (const [count, complete] of [[719, false], [720, true]]) {
+  for (const [count, complete] of [
+    [719, false],
+    [720, true],
+  ]) {
     const [window] = windowLevels(readingsAt("2026-10-23T19:00:00Z", Array(count).fill(42)));
     assert.equal(window.count, count);
     assert.equal(window.complete, complete);
@@ -89,7 +132,9 @@ test("LA90 uses nearest-rank on sorted levels, and results round to one decimal"
 });
 
 test("custom window duration controls alignment, boundaries and expected seconds", () => {
-  const windows = windowLevels(readingsAt("2026-10-23T19:00:00+05:30", Array(60).fill(50)), { windowSeconds: 60 });
+  const windows = windowLevels(readingsAt("2026-10-23T19:00:00+05:30", Array(60).fill(50)), {
+    windowSeconds: 60,
+  });
   assert.equal(windows.length, 1);
   assert.equal(windows[0].start, "2026-10-23T19:00:00+05:30");
   assert.equal(windows[0].end, "2026-10-23T19:01:00+05:30");
