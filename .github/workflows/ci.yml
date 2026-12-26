@@ -17,7 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm test
+      - run: npm ci
+      - run: npm run check
       # The committed fixture must be exactly what the generator produces (once it exists).
       - name: Fixture is reproducible
         run: |

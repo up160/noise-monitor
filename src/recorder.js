@@ -109,7 +109,7 @@ function claimFolder(folder) {
     try {
       utimesSync(own, new Date(), new Date());
     } catch (error) {
-      if (error.code === "ENOENT") throw new Error(`Another recorder has taken over ${folder}`);
+      if (error.code === "ENOENT") throw new Error(`Another recorder has taken over ${folder}`, { cause: error });
       throw error;
     }
     refreshed = Date.now();

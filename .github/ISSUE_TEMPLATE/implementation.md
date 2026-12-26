@@ -86,10 +86,10 @@ State exactly one disposition with its required evidence on the declaration line
 - ADR disposition: `adr-not-required` — Reason
 
 <!-- The other kinds: `adr-existing` — ADR-0000, `adr-required` — accepted ADR-0000,
-     `needs-pm-adr` — the architecture question for ChatGPT. -->
+     `needs-pm-adr` — the architecture question for the project owner. -->
 
 ## Roles
 
 Primary implementer: Codex\
 Independent reviewer: Claude Code\
-PM/architecture gate: ChatGPT
+PM/architecture gate: the project owner

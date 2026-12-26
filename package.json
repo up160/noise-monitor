@@ -9,6 +9,11 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "fixtures": "node test/fixtures/generate-evening.js && node test/fixtures/generate-clock-changes.js"
+    "fixtures": "node test/fixtures/generate-evening.js && node test/fixtures/generate-clock-changes.js",
+    "check": "eslint . && prettier --check . && npm test"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3"
   }
 }

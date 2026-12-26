@@ -110,7 +110,7 @@ and reports stay out of version control (`recordings/` and `reports/` are ignore
 ## Architecture Summary
 
 Plain JavaScript ES modules on Node 22 or later, with no dependencies. `node --test` is the
-test runner. Pure functions in `src/`, with fixtures in `test/fixtures/`.
+test runner, and ESLint and Prettier check the code in development. Pure functions in `src/`, with fixtures in `test/fixtures/`.
 
 Capture ([ADR-0001](adr/0001-capture-architecture.md)): a small Swift helper in `capture/` carries
 raw samples from the microphone through a local pipe to the recorder in `src/`, which computes the
