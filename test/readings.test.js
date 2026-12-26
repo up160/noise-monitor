@@ -20,8 +20,11 @@ test("returns every fixture row in order with numeric levels and preserved gaps"
   readings.forEach((reading, i) => {
     const [timestamp, ...levels] = lines[i].split(",");
     assert.deepEqual(reading, {
-      timestamp, epochSeconds: Date.parse(timestamp) / 1000,
-      dba: Number(levels[0]), band63: Number(levels[1]), band125: Number(levels[2]),
+      timestamp,
+      epochSeconds: Date.parse(timestamp) / 1000,
+      dba: Number(levels[0]),
+      band63: Number(levels[1]),
+      band125: Number(levels[2]),
     });
     if (i) assert.ok(reading.epochSeconds > readings[i - 1].epochSeconds);
   });
@@ -35,29 +38,55 @@ const invalidCases = [
   ["missing offset", `${header}\n${row("2026-10-23T19:00:00")}`, 2, /explicit offset/],
   ["duplicate timestamp", `${header}\n${first}\n${first}`, 3, /duplicate/],
   ["out-of-order row", `${header}\n${first}\n${row("2026-10-23T18:59:59Z")}`, 3, /out-of-order/],
-  ["out of order across an offset change", `${header}\n${first}\n${row("2026-10-23T19:59:59+01:00")}`, 3, /out-of-order/],
-  ["duplicate across an offset change", `${header}\n${first}\n${row("2026-10-23T20:00:00+01:00")}`, 3, /duplicate/],
+  [
+    "out of order across an offset change",
+    `${header}\n${first}\n${row("2026-10-23T19:59:59+01:00")}`,
+    3,
+    /out-of-order/,
+  ],
+  [
+    "duplicate across an offset change",
+    `${header}\n${first}\n${row("2026-10-23T20:00:00+01:00")}`,
+    3,
+    /duplicate/,
+  ],
   ["missing field", `${header}\n2026-10-23T19:00:00Z,35,43`, 2, /four CSV fields/],
   ["extra field", `${header}\n${first},99`, 2, /four CSV fields/],
-  ["internal blank row", `${header}\n${first}\n\n${row("2026-10-23T19:00:01Z")}`, 3, /four CSV fields/],
+  [
+    "internal blank row",
+    `${header}\n${first}\n\n${row("2026-10-23T19:00:01Z")}`,
+    3,
+    /four CSV fields/,
+  ],
   ["extra final blank row", `${header}\n${first}\n\n`, 3, /four CSV fields/],
 ];
 for (const [name, csv, line, reason] of invalidCases) {
   test(`rejects ${name} with a line and reason`, () => {
-    assert.throws(() => parseReadings(csv), (error) => {
-      assert.ok(error instanceof Error);
-      assert.match(error.message, new RegExp(`^Line ${line}:`));
-      assert.match(error.message, reason);
-      return true;
-    });
+    assert.throws(
+      () => parseReadings(csv),
+      (error) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, new RegExp(`^Line ${line}:`));
+        assert.match(error.message, reason);
+        return true;
+      },
+    );
   });
 }
 
 for (const timestamp of [
-  "2026-02-30T19:00:00Z", "2026-02-29T19:00:00Z", "1900-02-29T19:00:00Z",
-  "2026-00-01T19:00:00Z", "2026-13-01T19:00:00Z", "2026-01-00T19:00:00Z",
-  "2026-04-31T19:00:00Z", "2026-10-23T24:00:00Z", "2026-10-23T19:60:00Z",
-  "2026-10-23T19:00:60Z", "2026-10-23T19:00:00+24:00", "2026-10-23T19:00:00+00:60",
+  "2026-02-30T19:00:00Z",
+  "2026-02-29T19:00:00Z",
+  "1900-02-29T19:00:00Z",
+  "2026-00-01T19:00:00Z",
+  "2026-13-01T19:00:00Z",
+  "2026-01-00T19:00:00Z",
+  "2026-04-31T19:00:00Z",
+  "2026-10-23T24:00:00Z",
+  "2026-10-23T19:60:00Z",
+  "2026-10-23T19:00:60Z",
+  "2026-10-23T19:00:00+24:00",
+  "2026-10-23T19:00:00+00:60",
 ]) {
   test(`rejects impossible timestamp ${timestamp}`, () => {
     assert.throws(() => parseReadings(`${header}\n${row(timestamp)}`), /^Error: Line 2: invalid/);
@@ -69,7 +98,10 @@ for (const value of ["", " ", "NaN", "Infinity", "-Infinity", "1e999", "0x10", "
     test(`rejects invalid level ${JSON.stringify(value)} in column ${column + 2}`, () => {
       const levels = ["35", "43", "40"];
       levels[column] = value;
-      assert.throws(() => parseReadings(`${header}\n${row("2026-10-23T19:00:00Z", levels.join(","))}`), /Line 2: .*finite number/);
+      assert.throws(
+        () => parseReadings(`${header}\n${row("2026-10-23T19:00:00Z", levels.join(","))}`),
+        /Line 2: .*finite number/,
+      );
     });
   }
 }
@@ -85,8 +117,16 @@ test("accepts CRLF, optional final newline, finite decimal numbers and equivalen
 });
 
 test("accepts leap dates, early years, fractional seconds and non-zero offsets", () => {
-  for (const timestamp of ["2000-02-29T12:00:00Z", "0001-01-01T00:00:00Z", "2026-10-23T19:00:00.125+05:30", "2026-10-23T19:00:00-03:30"]) {
-    assert.equal(parseReadings(`${header}\n${row(timestamp)}`)[0].epochSeconds, Date.parse(timestamp) / 1000);
+  for (const timestamp of [
+    "2000-02-29T12:00:00Z",
+    "0001-01-01T00:00:00Z",
+    "2026-10-23T19:00:00.125+05:30",
+    "2026-10-23T19:00:00-03:30",
+  ]) {
+    assert.equal(
+      parseReadings(`${header}\n${row(timestamp)}`)[0].epochSeconds,
+      Date.parse(timestamp) / 1000,
+    );
   }
 });
 
@@ -106,17 +146,27 @@ test("fixture has two sustained bass sessions, an eight-second traffic spike and
     else sessions.push([reading]);
   }
   assert.equal(sessions.length, 2);
-  assert.deepEqual(sessions.map((session) => session.length), [1800, 2400]);
+  assert.deepEqual(
+    sessions.map((session) => session.length),
+    [1800, 2400],
+  );
   assert.ok(sessions.every((session) => session.length >= 600));
-  assert.ok(sessions.some((session) => session.at(-1).epochSeconds > Date.parse("2026-10-23T23:00:00Z") / 1000));
+  assert.ok(
+    sessions.some(
+      (session) => session.at(-1).epochSeconds > Date.parse("2026-10-23T23:00:00Z") / 1000,
+    ),
+  );
   const traffic = readings.filter((reading) => reading.dba >= 65);
   assert.equal(traffic.length, 8);
   traffic.forEach((reading, i) => {
     assert.ok(reading.band63 < median63 + 10 && reading.band125 < median125 + 10);
     if (i) assert.equal(reading.epochSeconds - traffic[i - 1].epochSeconds, 1);
   });
-  const gaps = readings.flatMap((reading, i) => i && reading.epochSeconds - readings[i - 1].epochSeconds > 1
-    ? [[readings[i - 1].epochSeconds + 1, reading.epochSeconds]] : []);
+  const gaps = readings.flatMap((reading, i) =>
+    i && reading.epochSeconds - readings[i - 1].epochSeconds > 1
+      ? [[readings[i - 1].epochSeconds + 1, reading.epochSeconds]]
+      : [],
+  );
   assert.equal(gaps.length, 1);
   const [start, end] = gaps[0];
   assert.equal(end - start, 300);
@@ -128,7 +178,10 @@ test("generator reproduces committed fixture byte for byte in a temporary file",
   const directory = mkdtempSync(join(tmpdir(), "noise-monitor-evening-"));
   try {
     const output = join(directory, "evening.csv");
-    execFileSync(process.execPath, [new URL("fixtures/generate-evening.js", import.meta.url).pathname, output]);
+    execFileSync(process.execPath, [
+      new URL("fixtures/generate-evening.js", import.meta.url).pathname,
+      output,
+    ]);
     assert.deepEqual(readFileSync(output), readFileSync(fixture));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -141,10 +194,20 @@ test("readingGaps lists each gap in missing seconds and nothing for consecutive 
   assert.equal(gaps.length, 1);
   assert.equal(gaps[0].missingSeconds, 300);
   assert.equal(Date.parse(gaps[0].after) - Date.parse(gaps[0].before), 301_000);
-  assert.deepEqual(readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:00:01+00:00")}`)), []);
-  assert.deepEqual(readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:01:01+00:00")}`)), [
-    { before: "2026-10-23T19:00:00+00:00", after: "2026-10-23T19:01:01+00:00", missingSeconds: 60 },
-  ]);
+  assert.deepEqual(
+    readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:00:01+00:00")}`)),
+    [],
+  );
+  assert.deepEqual(
+    readingGaps(parseReadings(`${header}\n${first}\n${row("2026-10-23T19:01:01+00:00")}`)),
+    [
+      {
+        before: "2026-10-23T19:00:00+00:00",
+        after: "2026-10-23T19:01:01+00:00",
+        missingSeconds: 60,
+      },
+    ],
+  );
   assert.deepEqual(readingGaps([]), []);
 });
 
@@ -165,7 +228,10 @@ test("CLI writes the same report from a CSV with a byte-order mark", () => {
     writeFileSync(withMark, `\uFEFF${readFileSync(fixture, "utf8")}`);
     execFileSync(process.execPath, [cli, withMark, join(directory, "with.html")]);
     execFileSync(process.execPath, [cli, fixture.pathname, join(directory, "without.html")]);
-    assert.equal(readFileSync(join(directory, "with.html"), "utf8"), readFileSync(join(directory, "without.html"), "utf8"));
+    assert.equal(
+      readFileSync(join(directory, "with.html"), "utf8"),
+      readFileSync(join(directory, "without.html"), "utf8"),
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -177,11 +243,21 @@ test("UTF-16 and other non-UTF-8 exports are refused with the encoding named and
   const utf16le = Buffer.from(`\uFEFF${csv}`, "utf16le");
   const utf16be = Buffer.from(csv, "utf16le").swap16();
   for (const bytes of [utf16le, utf16be, Buffer.from(csv, "utf16le")]) {
-    assert.throws(() => parseReadings(asUtf8(bytes)), /^Error: Line 1: the file is UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"$/);
+    assert.throws(
+      () => parseReadings(asUtf8(bytes)),
+      /^Error: Line 1: the file is UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"$/,
+    );
   }
   // Windows-1252 "°" (0xB0) is not valid UTF-8, so it decodes to U+FFFD on line 3.
-  const cp1252 = Buffer.concat([Buffer.from(`${csv}2026-10-23T19:00:01+00:00,35`), Buffer.from([0xb0]), Buffer.from(",43,40\r\n")]);
-  assert.throws(() => parseReadings(asUtf8(cp1252)), /^Error: Line 3: the file is not UTF-8 text \(Excel's plain "CSV" may use another encoding\); save it as "CSV UTF-8"$/);
+  const cp1252 = Buffer.concat([
+    Buffer.from(`${csv}2026-10-23T19:00:01+00:00,35`),
+    Buffer.from([0xb0]),
+    Buffer.from(",43,40\r\n"),
+  ]);
+  assert.throws(
+    () => parseReadings(asUtf8(cp1252)),
+    /^Error: Line 3: the file is not UTF-8 text \(Excel's plain "CSV" may use another encoding\); save it as "CSV UTF-8"$/,
+  );
   assert.equal(parseReadings(asUtf8(Buffer.from(csv, "latin1"))).length, 1);
 });
 
@@ -191,7 +267,9 @@ test("CLI names the encoding for a UTF-16 file", () => {
     const cli = new URL("../src/cli.js", import.meta.url).pathname;
     const input = join(directory, "readings.csv");
     writeFileSync(input, Buffer.from(`\uFEFF${header}\n${first}\n`, "utf16le"));
-    const result = spawnSync(process.execPath, [cli, input, join(directory, "report.html")], { encoding: "utf8" });
+    const result = spawnSync(process.execPath, [cli, input, join(directory, "report.html")], {
+      encoding: "utf8",
+    });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /UTF-16 text, not UTF-8; save it from Excel as "CSV UTF-8"/);
   } finally {

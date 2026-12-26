@@ -1,12 +1,8 @@
+import { escapeHtml } from "./escape-html.js";
 import { badgeKeys, lateLabel, nightBadges } from "./report.js";
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character]);
-}
-
-const BADGE_STYLE = "  .badge { display: inline-block; background: #E69F00; color: #222; padding: .15rem .5rem; border-radius: .25rem; white-space: nowrap; }\n";
+const BADGE_STYLE =
+  "  .badge { display: inline-block; background: #E69F00; color: #222; padding: .15rem .5rem; border-radius: .25rem; white-space: nowrap; }\n";
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -28,7 +24,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function shortDate(timestamp) {
   const match = /^(\d{4})-(\d{2})-(\d{2})T/.exec(String(timestamp ?? ""));
   return match && Number(match[2]) >= 1 && Number(match[2]) <= 12
-    ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]}` : undefined;
+    ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]}`
+    : undefined;
 }
 
 /** Order nights by the instant of their first reading; unreadable periods go last, by name. */
@@ -36,7 +33,8 @@ export function chronological(nights) {
   const start = (night) => Date.parse(night.period?.first);
   return [...nights].sort((a, b) => {
     const [x, y] = [start(a), start(b)];
-    if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) - Number.isNaN(y) || a.name.localeCompare(b.name);
+    if (Number.isNaN(x) || Number.isNaN(y))
+      return Number.isNaN(x) - Number.isNaN(y) || a.name.localeCompare(b.name);
     return x - y || a.name.localeCompare(b.name);
   });
 }
@@ -62,22 +60,30 @@ function barChart(title, labels, values, unit, scaleText) {
   const bottom = lowest < 0 ? Math.floor((lowest - 1) / 10) * 10 : 0;
   const highest = Math.max(...known, bottom);
   const max = highest > bottom ? highest : bottom + 1;
-  const bars = values.map((value, index) => {
-    const x = left + index * step + (step - barWidth) / 2;
-    // A label is at most about 10 units wide per character; keep the end ones inside the chart.
-    const half = String(labels[index]).length * 5;
-    const labelX = Math.max(Math.min(x + barWidth / 2, width - half), half);
-    const label = index % every === 0
-      ? `<text x="${labelX.toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="18" fill="#222">${escapeHtml(labels[index])}</text>` : "";
-    if (value === undefined) {
-      return `${label}<text x="${(x + barWidth / 2).toFixed(1)}" y="${base - 4}" text-anchor="middle" font-size="14">–</text>`;
-    }
-    const h = Math.max(((value - bottom) / (max - bottom)) * (base - top), 1);
-    return `${label}<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">`
-      + `<title>${escapeHtml(`${labels[index]}: ${value.toFixed(1)} ${unit}`)}</title></rect>`;
-  }).join("");
-  return `<figure><figcaption>${escapeHtml(`${title} (${scaleText(bottom.toFixed(1), max.toFixed(1))} ${unit})`)}</figcaption>`
-    + `<svg role="img" aria-label="${escapeHtml(`${title}; the table above gives each value`)}" viewBox="0 0 ${width} ${height}">${bars}</svg></figure>`;
+  const bars = values
+    .map((value, index) => {
+      const x = left + index * step + (step - barWidth) / 2;
+      // A label is at most about 10 units wide per character; keep the end ones inside the chart.
+      const half = String(labels[index]).length * 5;
+      const labelX = Math.max(Math.min(x + barWidth / 2, width - half), half);
+      const label =
+        index % every === 0
+          ? `<text x="${labelX.toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="18" fill="#222">${escapeHtml(labels[index])}</text>`
+          : "";
+      if (value === undefined) {
+        return `${label}<text x="${(x + barWidth / 2).toFixed(1)}" y="${base - 4}" text-anchor="middle" font-size="14">–</text>`;
+      }
+      const h = Math.max(((value - bottom) / (max - bottom)) * (base - top), 1);
+      return (
+        `${label}<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" fill="#0072B2">` +
+        `<title>${escapeHtml(`${labels[index]}: ${value.toFixed(1)} ${unit}`)}</title></rect>`
+      );
+    })
+    .join("");
+  return (
+    `<figure><figcaption>${escapeHtml(`${title} (${scaleText(bottom.toFixed(1), max.toFixed(1))} ${unit})`)}</figcaption>` +
+    `<svg role="img" aria-label="${escapeHtml(`${title}; the table above gives each value`)}" viewBox="0 0 ${width} ${height}">${bars}</svg></figure>`
+  );
 }
 
 /**
@@ -86,21 +92,48 @@ function barChart(title, labels, values, unit, scaleText) {
  */
 export function renderTrends(nights, lateHour = 23, lateEndHour = 7) {
   const cell = (value) => `<td>${escapeHtml(value)}</td>`;
-  const ordered = [...chronological(nights.filter((night) => night.error === undefined)), ...nights.filter((night) => night.error !== undefined)];
-  const read = ordered.filter((night) => night.error === undefined).map((night) => ({ night, ...nightFigures(night) }));
+  const ordered = [
+    ...chronological(nights.filter((night) => night.error === undefined)),
+    ...nights.filter((night) => night.error !== undefined),
+  ];
+  const read = ordered
+    .filter((night) => night.error === undefined)
+    .map((night) => ({ night, ...nightFigures(night) }));
   const dateOf = (night) => shortDate(night.period?.first) ?? night.name;
-  const rows = ordered.map((night) => {
-    if (night.error !== undefined) {
-      return `<tr>${cell(night.name)}<td colspan="5">Not reported: ${escapeHtml(night.error)}</td></tr>`;
-    }
-    const figures = nightFigures(night);
-    return `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a>${nightBadges(night).map((badge) => ` ${badge}`).join("")}</td>`
-      + `<td class="date">${escapeHtml(dateOf(night))}</td>${cell(figures.sessions)}${cell((figures.musicSeconds / 60).toFixed(1))}${cell(figures.late)}`
-      + `${cell(figures.loudest === undefined ? "—" : figures.loudest.toFixed(1))}</tr>`;
-  }).join("\n");
+  const rows = ordered
+    .map((night) => {
+      if (night.error !== undefined) {
+        return `<tr>${cell(night.name)}<td colspan="5">Not reported: ${escapeHtml(night.error)}</td></tr>`;
+      }
+      const figures = nightFigures(night);
+      return (
+        `<tr><td><a href="${escapeHtml(encodeURIComponent(night.file))}">${escapeHtml(night.name)}</a>${nightBadges(
+          night,
+        )
+          .map((badge) => ` ${badge}`)
+          .join("")}</td>` +
+        `<td class="date">${escapeHtml(dateOf(night))}</td>${cell(figures.sessions)}${cell((figures.musicSeconds / 60).toFixed(1))}${cell(figures.late)}` +
+        `${cell(figures.loudest === undefined ? "—" : figures.loudest.toFixed(1))}</tr>`
+      );
+    })
+    .join("\n");
   const labels = read.map(({ night }) => dateOf(night));
-  const charts = read.length ? barChart("Music minutes per night", labels, read.map((item) => item.musicSeconds / 60), "min", (_, top) => `top of scale ${top}`)
-    + barChart("Loudest session LAeq per night, dB(A)", labels, read.map((item) => item.loudest), "dB(A)", (bottom, top) => `scale from ${bottom} to ${top}`) : "";
+  const charts = read.length
+    ? barChart(
+        "Music minutes per night",
+        labels,
+        read.map((item) => item.musicSeconds / 60),
+        "min",
+        (_, top) => `top of scale ${top}`,
+      ) +
+      barChart(
+        "Loudest session LAeq per night, dB(A)",
+        labels,
+        read.map((item) => item.loudest),
+        "dB(A)",
+        (bottom, top) => `scale from ${bottom} to ${top}`,
+      )
+    : "";
   return `<!DOCTYPE html>
 <html lang="en-GB">
 <head>

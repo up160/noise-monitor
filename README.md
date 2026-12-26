@@ -10,7 +10,8 @@ readings; the part that brings audio from the microphone to it is still to come 
 npm test
 ```
 
-No dependencies, Node 22 or later.
+No dependencies, Node 22 or later. To change the code, run `npm ci` once, then `npm run check`: it
+runs ESLint, Prettier and the tests. `npx prettier --write .` fixes the formatting.
 
 ## Writing a report
 

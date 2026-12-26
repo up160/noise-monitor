@@ -13,8 +13,8 @@ export function windowLevels(readings, { windowSeconds = 900 } = {}) {
   // force at that instant; UK clock changes are whole hours, so boundaries stay on quarter-hours.
   const { seconds: offsetSeconds } = readingsOffset(readings[0].timestamp);
   const { format } = readingsClock(readings);
-  const align = (seconds) => Math.floor((seconds + offsetSeconds) / windowSeconds)
-    * windowSeconds - offsetSeconds;
+  const align = (seconds) =>
+    Math.floor((seconds + offsetSeconds) / windowSeconds) * windowSeconds - offsetSeconds;
   const lastStart = align(readings.at(-1).epochSeconds);
   const windows = [];
   let index = 0;

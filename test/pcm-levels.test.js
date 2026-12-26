@@ -9,7 +9,10 @@ const SINE_LEVEL = 20 * Math.log10(AMPLITUDE) - 10 * Math.log10(2);
 
 function sine(rate, frequency, seconds, amplitude = AMPLITUDE) {
   const step = (2 * Math.PI * frequency) / rate;
-  return Float32Array.from({ length: Math.round(rate * seconds) }, (_, n) => amplitude * Math.sin(step * n));
+  return Float32Array.from(
+    { length: Math.round(rate * seconds) },
+    (_, n) => amplitude * Math.sin(step * n),
+  );
 }
 
 /** Measure the last of `seconds` seconds, once the filters have settled. */
@@ -24,15 +27,40 @@ function measure(rate, samples) {
 // Nominal frequency, A-weighting (dB), and the limits used here (+, −). These are meant to be the
 // class 1 limits of IEC 61672-1:2013, but were entered from memory and not checked against it.
 const A_WEIGHTING = [
-  [10, -70.4, 3, Infinity], [12.5, -63.4, 2.5, Infinity], [16, -56.7, 2, 4], [20, -50.5, 2, 2],
-  [25, -44.7, 2, 1.5], [31.5, -39.4, 1.5, 1.5], [40, -34.6, 1, 1], [50, -30.2, 1, 1],
-  [63, -26.2, 1, 1], [80, -22.5, 1, 1], [100, -19.1, 1, 1], [125, -16.1, 1, 1],
-  [160, -13.4, 1, 1], [200, -10.9, 1, 1], [250, -8.6, 1, 1], [315, -6.6, 1, 1],
-  [400, -4.8, 1, 1], [500, -3.2, 1, 1], [630, -1.9, 1, 1], [800, -0.8, 1, 1],
-  [1000, 0, 0.7, 0.7], [1250, 0.6, 1, 1], [1600, 1, 1, 1], [2000, 1.2, 1, 1],
-  [2500, 1.3, 1, 1], [3150, 1.2, 1, 1], [4000, 1, 1, 1], [5000, 0.5, 1.5, 1.5],
-  [6300, -0.1, 1.5, 2], [8000, -1.1, 1.5, 2.5], [10000, -2.5, 2, 3], [12500, -4.3, 2, 5],
-  [16000, -6.6, 2.5, 16], [20000, -9.3, 3, Infinity],
+  [10, -70.4, 3, Infinity],
+  [12.5, -63.4, 2.5, Infinity],
+  [16, -56.7, 2, 4],
+  [20, -50.5, 2, 2],
+  [25, -44.7, 2, 1.5],
+  [31.5, -39.4, 1.5, 1.5],
+  [40, -34.6, 1, 1],
+  [50, -30.2, 1, 1],
+  [63, -26.2, 1, 1],
+  [80, -22.5, 1, 1],
+  [100, -19.1, 1, 1],
+  [125, -16.1, 1, 1],
+  [160, -13.4, 1, 1],
+  [200, -10.9, 1, 1],
+  [250, -8.6, 1, 1],
+  [315, -6.6, 1, 1],
+  [400, -4.8, 1, 1],
+  [500, -3.2, 1, 1],
+  [630, -1.9, 1, 1],
+  [800, -0.8, 1, 1],
+  [1000, 0, 0.7, 0.7],
+  [1250, 0.6, 1, 1],
+  [1600, 1, 1, 1],
+  [2000, 1.2, 1, 1],
+  [2500, 1.3, 1, 1],
+  [3150, 1.2, 1, 1],
+  [4000, 1, 1, 1],
+  [5000, 0.5, 1.5, 1.5],
+  [6300, -0.1, 1.5, 2],
+  [8000, -1.1, 1.5, 2.5],
+  [10000, -2.5, 2, 3],
+  [12500, -4.3, 2, 5],
+  [16000, -6.6, 2.5, 16],
+  [20000, -9.3, 3, Infinity],
 ];
 /** The exact base-ten frequency behind a nominal one, as the standards define them. */
 const exact = (nominal) => 1000 * 10 ** (Math.round(10 * Math.log10(nominal / 1000)) / 10);
@@ -42,7 +70,10 @@ for (const rate of [44100, 48000, 96000]) {
     for (const [nominal, weight, above, below] of A_WEIGHTING) {
       const { dba } = measure(rate, sine(rate, exact(nominal), 2));
       const error = dba - SINE_LEVEL - weight;
-      assert.ok(error <= above && error >= -below, `${nominal} Hz is off by ${error.toFixed(2)} dB`);
+      assert.ok(
+        error <= above && error >= -below,
+        `${nominal} Hz is off by ${error.toFixed(2)} dB`,
+      );
     }
   });
 
@@ -51,19 +82,31 @@ for (const rate of [44100, 48000, 96000]) {
     // allowed there. These are meant to be the class 1 limits of IEC 61260-1:2014, but were entered
     // from memory and not checked against it.
     const LIMITS = [
-      [0, -0.4, 0.4], [1 / 8, -0.4, 0.5], [1 / 4, -0.4, 0.7], [3 / 8, -0.4, 1.4],
-      [0.499, -0.4, 5.3], [0.501, 1.6, Infinity], [1, 16.6, Infinity], [2, 40.5, Infinity],
-      [3, 60, Infinity], [4, 70, Infinity],
+      [0, -0.4, 0.4],
+      [1 / 8, -0.4, 0.5],
+      [1 / 4, -0.4, 0.7],
+      [3 / 8, -0.4, 1.4],
+      [0.499, -0.4, 5.3],
+      [0.501, 1.6, Infinity],
+      [1, 16.6, Infinity],
+      [2, 40.5, Infinity],
+      [3, 60, Infinity],
+      [4, 70, Infinity],
     ];
-    for (const [band, centre] of [["band63", exact(63)], ["band125", exact(125)]]) {
+    for (const [band, centre] of [
+      ["band63", exact(63)],
+      ["band125", exact(125)],
+    ]) {
       for (const [octaves, least, most] of LIMITS) {
         for (const side of octaves ? [-1, 1] : [1]) {
           const frequency = centre * 10 ** (0.3 * octaves * side);
           // Too low to measure in one second, and far below anything the band could pass.
           if (frequency < 10) continue;
           const attenuation = SINE_LEVEL - measure(rate, sine(rate, frequency, 3))[band];
-          assert.ok(attenuation >= least && attenuation <= most,
-            `${band} attenuates ${frequency.toFixed(1)} Hz by ${attenuation.toFixed(2)} dB`);
+          assert.ok(
+            attenuation >= least && attenuation <= most,
+            `${band} attenuates ${frequency.toFixed(1)} Hz by ${attenuation.toFixed(2)} dB`,
+          );
         }
       }
     }
@@ -83,7 +126,8 @@ test("levels do not depend on how the samples are split", () => {
   const whole = createLevelMeter(48000);
   whole.add(samples);
   const split = createLevelMeter(48000);
-  for (let from = 0; from < samples.length; from += 777) split.add(samples.subarray(from, from + 777));
+  for (let from = 0; from < samples.length; from += 777)
+    split.add(samples.subarray(from, from + 777));
   assert.deepEqual(split.take(), whole.take());
 });
 
@@ -97,7 +141,11 @@ test("samples that stop changing are silent and give no level", () => {
     const meter = createLevelMeter(48000);
     meter.add(new Float32Array(48000).fill(value));
     const { silent, dba, band63, band125 } = meter.take();
-    assert.deepEqual({ silent, dba, band63, band125 }, { silent: true, dba: null, band63: null, band125: null }, `all ${value}`);
+    assert.deepEqual(
+      { silent, dba, band63, band125 },
+      { silent: true, dba: null, band63: null, band125: null },
+      `all ${value}`,
+    );
   }
 });
 
@@ -128,7 +176,7 @@ test("a stretch of zeros running from one second into the next marks the second 
 test("very quiet sound is not silence", () => {
   const { silent, dba } = measure(48000, sine(48000, 1000, 2, 1e-5));
   assert.equal(silent, false);
-  assert.ok(Math.abs(dba - (-103.01)) < 0.1);
+  assert.ok(Math.abs(dba - -103.01) < 0.1);
 });
 
 test("a second that reaches full scale is clipped, in either direction, and keeps its level", () => {

@@ -1,0 +1,9 @@
+*.md
+.ai/
+
+# Pull request #86 changes or adds these. Format them once it is merged.
+src/arrival-clock.js
+src/index.js
+src/record-cli.js
+test/arrival-clock.test.js
+test/record-cli.test.js

@@ -7,10 +7,12 @@ const OFFSET = /(?:Z|[+-]\d{2}:\d{2})$/;
  */
 export function readingsOffset(timestamp) {
   const text = timestamp.match(OFFSET)[0];
-  const seconds = text === "Z" ? 0
-    : (text[0] === "-" ? -1 : 1) * (Number(text.slice(1, 3)) * 3600 + Number(text.slice(4)) * 60);
-  const format = (epochSeconds) => new Date((epochSeconds + seconds) * 1000)
-    .toISOString().replace(/(?:\.000)?Z$/, text);
+  const seconds =
+    text === "Z"
+      ? 0
+      : (text[0] === "-" ? -1 : 1) * (Number(text.slice(1, 3)) * 3600 + Number(text.slice(4)) * 60);
+  const format = (epochSeconds) =>
+    new Date((epochSeconds + seconds) * 1000).toISOString().replace(/(?:\.000)?Z$/, text);
   return { text, seconds, format };
 }
 
@@ -39,8 +41,10 @@ export function readingsClock(readings) {
     offsetAt,
     format: (epochSeconds) => offsetAt(epochSeconds).format(epochSeconds),
     changes: runs.slice(1).map((run, index) => ({
-      from: runs[index].offset.text, to: run.offset.text,
-      lastBefore: runs[index].last.timestamp, firstAfter: run.first.timestamp,
+      from: runs[index].offset.text,
+      to: run.offset.text,
+      lastBefore: runs[index].last.timestamp,
+      firstAfter: run.first.timestamp,
     })),
   };
 }
