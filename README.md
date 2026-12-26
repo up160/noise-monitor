@@ -89,6 +89,41 @@ true level may be higher. Each problem is noted in `recorder.log` in the recordi
 
 Levels are relative to the loudest the input can carry, so they are negative.
 
+## Keeping a second copy
+
+Everything is on one disk, so a disk failure or a deleted folder would lose it. To keep dated
+copies somewhere else, create `config.json` in the project folder (Git ignores it) and name a folder
+that already exists, on another disk if you can:
+
+```json
+{ "backupFolder": "/path/to/second/folder" }
+```
+
+Then run this from the project folder, by hand or from a daily schedule. Until `backupFolder` is
+set, it does nothing.
+
+```bash
+node src/backup-cli.js
+```
+
+Each run copies the `.csv` and `.html` files in `recordings/` and `reports/`, and nothing else, to a
+new folder such as `noise-monitor-2026-10-24T08-00-00Z` (the time is UTC). It reads the copy back to
+check it, and never changes the originals. It then removes older copies, keeping the newest from
+each of the latest seven days and four weeks that have one. So a file you delete can be brought back
+for about three weeks.
+
+If the second folder is missing or full, or there are no recordings, the reason is on stderr and the
+exit code is 1. Earlier copies stay.
+
+To get a copy back, name it and an empty or new folder:
+
+```bash
+node src/backup-cli.js restore /path/to/second/folder/noise-monitor-2026-10-24T08-00-00Z restored
+```
+
+It never overwrites anything. If files in the copy are damaged or missing, it names them and restores
+nothing. Then move `recordings` and `reports` from the new folder to where you want them.
+
 ## How this repo is built
 
 Work is tracked in GitHub issues, and each change is one pull request with a separate review.
