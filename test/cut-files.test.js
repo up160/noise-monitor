@@ -9,8 +9,10 @@ import { buildNight } from "../src/build-report.js";
 import { parseReadings, readFile } from "../src/readings.js";
 
 const HEADER = "timestamp,dba,band63,band125\n";
-const row = (hour, second) => `2026-12-05T${hour}:00:${String(second).padStart(2, "0")}+00:00,-40.12,-45.50,-47.25\n`;
-const file = (hour, seconds = 5) => HEADER + Array.from({ length: seconds }, (_, second) => row(hour, second)).join("");
+const row = (hour, second) =>
+  `2026-12-05T${hour}:00:${String(second).padStart(2, "0")}+00:00,-40.12,-45.50,-47.25\n`;
+const file = (hour, seconds = 5) =>
+  HEADER + Array.from({ length: seconds }, (_, second) => row(hour, second)).join("");
 
 /** Write a night's files into a folder of its own: { directory, night, paths }. */
 function setup(t, files) {
@@ -24,7 +26,10 @@ function setup(t, files) {
   });
   return { directory, night, paths };
 }
-const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("../src/cli.js", import.meta.url)), ...args], { encoding: "utf8" });
+const run = (...args) =>
+  spawnSync(process.execPath, [fileURLToPath(new URL("../src/cli.js", import.meta.url)), ...args], {
+    encoding: "utf8",
+  });
 
 test("a file cut at any point in its last row is read without that row", () => {
   for (const end of ["\n", "\r\n"]) {
@@ -59,8 +64,14 @@ test("a file that ends properly is read as before", () => {
 test("anything else wrong is still refused, with its line", () => {
   assert.throws(() => readFile("time,dba"), /Line 1: header/);
   assert.throws(() => readFile("time,dba\n"), /Line 1: header/);
-  assert.throws(() => readFile(`${HEADER}2026-12-05T22:00:00+00:00,-40\n${row("22", 1)}`), /Line 2: expected four/);
-  assert.throws(() => readFile(`${HEADER}2026-12-05T22:00:00+00:00,-40\n`), /Line 2: expected four/);
+  assert.throws(
+    () => readFile(`${HEADER}2026-12-05T22:00:00+00:00,-40\n${row("22", 1)}`),
+    /Line 2: expected four/,
+  );
+  assert.throws(
+    () => readFile(`${HEADER}2026-12-05T22:00:00+00:00,-40\n`),
+    /Line 2: expected four/,
+  );
   assert.throws(() => readFile(`${HEADER}\n${row("22", 1)}`), /Line 2/);
   // A bad row before a cut one is not excused by it.
   assert.throws(() => readFile(`${HEADER}bad\n2026-12`), /Line 2/);
@@ -69,10 +80,18 @@ test("anything else wrong is still refused, with its line", () => {
 
 test("the report names each file cut short and what was left out, without its folder", (t) => {
   const { paths, directory } = setup(t, {
-    "a.csv": file("20"), "b.csv": `${file("21")}2026-12-05T21:00:05+00:00,-4`, "c.csv": HEADER.slice(0, 9), "d.csv": "", "e.csv": file("23"), "f.csv": HEADER.trimEnd(),
+    "a.csv": file("20"),
+    "b.csv": `${file("21")}2026-12-05T21:00:05+00:00,-4`,
+    "c.csv": HEADER.slice(0, 9),
+    "d.csv": "",
+    "e.csv": file("23"),
+    "f.csv": HEADER.trimEnd(),
   });
   const { html, period } = buildNight(paths);
-  assert.match(html, /b\.csv has no line break after its last row, so that row was left out in case it was cut short/);
+  assert.match(
+    html,
+    /b\.csv has no line break after its last row, so that row was left out in case it was cut short/,
+  );
   assert.match(html, /c\.csv ends partway through its header, so it holds no readings/);
   assert.match(html, /f\.csv stops right after its header, so it holds no readings/);
   assert.match(html, /d\.csv is empty, so it holds no readings/);
@@ -82,7 +101,12 @@ test("the report names each file cut short and what was left out, without its fo
 });
 
 test("a night with no whole reading in any file is refused, not reported as quiet", (t) => {
-  for (const files of [{ "a.csv": "" }, { "a.csv": "", "b.csv": HEADER.slice(0, 5) }, { "a.csv": `${HEADER}2026` }, { "a.csv": HEADER, "b.csv": "" }]) {
+  for (const files of [
+    { "a.csv": "" },
+    { "a.csv": "", "b.csv": HEADER.slice(0, 5) },
+    { "a.csv": `${HEADER}2026` },
+    { "a.csv": HEADER, "b.csv": "" },
+  ]) {
     const { paths, directory } = setup(t, files);
     const result = run(...paths, join(directory, "out.html"));
     assert.equal(result.status, 1);

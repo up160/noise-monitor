@@ -15,8 +15,20 @@ function isSameFile(input, output) {
   }
 }
 
-const isDirectory = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
-const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
+const isDirectory = (path) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+const isFile = (path) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
 const visible = (name) => !name.startsWith(".");
 
 /** The CSV files directly inside a folder, sorted by name, skipping hidden files. */
@@ -56,10 +68,14 @@ function expandInputs(inputs) {
 }
 
 /** An error message for the overview pages, which may be shown to others: file names without their folders. */
-const withoutFolders = (message, paths) => paths.reduce((text, path) => text.replaceAll(path, () => basename(path)), message);
+const withoutFolders = (message, paths) =>
+  paths.reduce((text, path) => text.replaceAll(path, () => basename(path)), message);
 
 /** The hour options: option name, key, default. */
-const HOUR_OPTIONS = [["--late-hour", "lateHour", 23], ["--late-end-hour", "lateEndHour", 7]];
+const HOUR_OPTIONS = [
+  ["--late-hour", "lateHour", 23],
+  ["--late-end-hour", "lateEndHour", 7],
+];
 
 /** Pull `--late-hour N` / `--late-end-hour N` (or `=N`) out of the arguments: { rest, lateHour, lateEndHour } or { error }. */
 function parseOptions(argv) {
@@ -74,11 +90,14 @@ function parseOptions(argv) {
     }
     const [name, key] = option;
     const text = arg === name ? argv[++index] : arg.slice(name.length + 1);
-    if (!/^\d{1,2}$/.test(text ?? "") || Number(text) > 23) return { error: `${name} must be a whole hour from 0 to 23` };
+    if (!/^\d{1,2}$/.test(text ?? "") || Number(text) > 23)
+      return { error: `${name} must be a whole hour from 0 to 23` };
     hours[key] = Number(text);
   }
   if (hours.lateHour === hours.lateEndHour) {
-    return { error: `--late-hour and --late-end-hour must differ (both are ${hours.lateHour}); late night ends at 07:00 unless --late-end-hour is given` };
+    return {
+      error: `--late-hour and --late-end-hour must differ (both are ${hours.lateHour}); late night ends at 07:00 unless --late-end-hour is given`,
+    };
   }
   return { rest, ...hours };
 }
@@ -102,14 +121,18 @@ if (parsed.error) {
   console.error(parsed.error);
   process.exitCode = 2;
 } else if (args.length < 2) {
-  console.error("Usage: node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H] [--late-end-hour H]");
+  console.error(
+    "Usage: node src/cli.js <readings.csv or folder>... <out.html> [--late-hour H] [--late-end-hour H]",
+  );
   process.exitCode = 2;
 } else if (nights) {
   if (existsSync(output) && !isDirectory(output)) {
     console.error(`Output ${output} must be a folder when the input is a parent folder of nights`);
     process.exitCode = 2;
   } else if (nights.some((night) => ["index", "trends"].includes(night.name.toLowerCase()))) {
-    console.error("A night folder called \"index\" or \"trends\" would clash with the overview pages: rename it");
+    console.error(
+      'A night folder called "index" or "trends" would clash with the overview pages: rename it',
+    );
     process.exitCode = 2;
   } else {
     mkdirSync(output, { recursive: true });
@@ -118,10 +141,21 @@ if (parsed.error) {
       const report = join(output, `${night.name}.html`);
       let built = false;
       try {
-        const { html, sessions, unresolved, gaps, period, cutFiles } = buildNight(night.files, { lateHour, lateEndHour });
+        const { html, sessions, unresolved, gaps, period, cutFiles } = buildNight(night.files, {
+          lateHour,
+          lateEndHour,
+        });
         built = true;
         writeFileSync(report, html);
-        summaries.push({ name: night.name, file: `${night.name}.html`, sessions, unresolved, gaps, period, cutFiles });
+        summaries.push({
+          name: night.name,
+          file: `${night.name}.html`,
+          sessions,
+          unresolved,
+          gaps,
+          period,
+          cutFiles,
+        });
       } catch (error) {
         console.error(`${night.name}: ${error.message}`);
         const reason = withoutFolders(error.message, [...night.files, report]);
@@ -138,7 +172,9 @@ if (parsed.error) {
 } else if (inputError) {
   console.error(inputError.message);
   process.exitCode = 1;
-} else if (inputs.some((input) => resolve(output) === resolve(input) || isSameFile(input, output))) {
+} else if (
+  inputs.some((input) => resolve(output) === resolve(input) || isSameFile(input, output))
+) {
   console.error(`Output must not resolve to ${inputs.length > 1 ? "an" : "the"} input file`);
   process.exitCode = 2;
 } else {

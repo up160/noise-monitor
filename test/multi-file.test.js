@@ -29,15 +29,20 @@ test("mergeReadings orders files by their first reading and refuses overlaps nam
   assert.deepEqual(mergeReadings([b, empty, a]), parseReadings(csv(rows.slice(0, 20))));
   assert.deepEqual(mergeReadings([empty]), []);
   const overlap = { name: "c.csv", readings: parseReadings(csv(rows.slice(9, 12))) };
-  assert.throws(() => mergeReadings([a, overlap]),
-    /^Error: c\.csv overlaps a\.csv: its first reading 2026-10-23T19:00:09\+00:00 is not after a\.csv's last reading 2026-10-23T19:00:09\+00:00$/);
+  assert.throws(
+    () => mergeReadings([a, overlap]),
+    /^Error: c\.csv overlaps a\.csv: its first reading 2026-10-23T19:00:09\+00:00 is not after a\.csv's last reading 2026-10-23T19:00:09\+00:00$/,
+  );
   assert.throws(() => mergeReadings([a, a]), /a\.csv overlaps a\.csv/);
 });
 
 test("a night split into three files, given out of order, reports as the single file does", () => {
   inTemp((directory) => {
     // Split at 20:15 (mid-session) and inside the 21:05–21:10 recording gap.
-    const cuts = [rows.findIndex((row) => row.startsWith("2026-10-23T20:15:00")), rows.findIndex((row) => row.startsWith("2026-10-23T21:10:00"))];
+    const cuts = [
+      rows.findIndex((row) => row.startsWith("2026-10-23T20:15:00")),
+      rows.findIndex((row) => row.startsWith("2026-10-23T21:10:00")),
+    ];
     const parts = [rows.slice(0, cuts[0]), rows.slice(cuts[0], cuts[1]), rows.slice(cuts[1])];
     const names = parts.map((part, index) => {
       const name = join(directory, `night-${index + 1}.csv`);
@@ -46,7 +51,10 @@ test("a night split into three files, given out of order, reports as the single 
     });
     const single = join(directory, "single.html");
     const joined = join(directory, "joined.html");
-    assert.equal(run([fileURLToPath(new URL("fixtures/evening.csv", import.meta.url)), single]).status, 0);
+    assert.equal(
+      run([fileURLToPath(new URL("fixtures/evening.csv", import.meta.url)), single]).status,
+      0,
+    );
     const result = run([names[2], names[0], names[1], joined]);
     assert.equal(result.status, 0, result.stderr);
     const joinedHtml = readFileSync(joined, "utf8");
@@ -54,9 +62,14 @@ test("a night split into three files, given out of order, reports as the single 
     assert.ok(!joinedHtml.includes(directory));
     // The 21:05–21:10 gap is where night-2 ends and night-3 begins (#41).
     assert.match(joinedHtml, /<td>5 min 0 s<\/td><td>night-2\.csv → night-3\.csv<\/td><\/tr>/);
-    const withoutSources = joinedHtml.replace(/<p>Sources: [^<]*<\/p>/, "")
-      .replace('<th scope="col">Files</th>', "").replace("<td>night-2.csv → night-3.csv</td>", "");
-    assert.equal(withoutSources, readFileSync(single, "utf8").replace(/<p>Source: evening\.csv<\/p>/, ""));
+    const withoutSources = joinedHtml
+      .replace(/<p>Sources: [^<]*<\/p>/, "")
+      .replace('<th scope="col">Files</th>', "")
+      .replace("<td>night-2.csv → night-3.csv</td>", "");
+    assert.equal(
+      withoutSources,
+      readFileSync(single, "utf8").replace(/<p>Source: evening\.csv<\/p>/, ""),
+    );
   });
 });
 
@@ -69,7 +82,10 @@ test("overlapping files, a bad row in one of several, and empty inputs exit 1 na
     writeFileSync(second, csv(rows.slice(599, 1200)));
     let result = run([second, first, output]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /second\.csv overlaps .*first\.csv: its first reading 2026-10-23T19:09:59\+00:00/);
+    assert.match(
+      result.stderr,
+      /second\.csv overlaps .*first\.csv: its first reading 2026-10-23T19:09:59\+00:00/,
+    );
     result = run([first, first, output]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /first\.csv overlaps .*first\.csv/);

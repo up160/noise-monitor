@@ -21,15 +21,26 @@ export function buildNight(inputs, { lateHour = 23, lateEndHour = 7 } = {}) {
   // An empty report would read as a quiet night, so input without readings gets none.
   if (readings.length === 0) {
     const several = inputs.length > 1;
-    throw new Error(files.some((file) => file.cut && file.cut !== "rows")
-      ? `No readings: ${several ? "no file holds a whole row, and at least one" : "the file"} was cut short`
-      : `No readings: the ${several ? "files have headers" : "file has a header"} but no rows`);
+    throw new Error(
+      files.some((file) => file.cut && file.cut !== "rows")
+        ? `No readings: ${several ? "no file holds a whole row, and at least one" : "the file"} was cut short`
+        : `No readings: the ${several ? "files have headers" : "file has a header"} but no rows`,
+    );
   }
-  const { sessions, unresolved } = analyseSessions(readings, { lateNightStartHour: lateHour, lateNightEndHour: lateEndHour });
+  const { sessions, unresolved } = analyseSessions(readings, {
+    lateNightStartHour: lateHour,
+    lateNightEndHour: lateEndHour,
+  });
   const period = { first: readings[0].timestamp, last: readings.at(-1).timestamp };
-  const gaps = readingGaps(readings, files.length > 1
-    ? files.map((file) => ({ name: basename(file.name), readings: file.readings })) : undefined);
-  const cutFiles = files.filter((file) => file.cut).map((file) => ({ name: basename(file.name), cut: file.cut }));
+  const gaps = readingGaps(
+    readings,
+    files.length > 1
+      ? files.map((file) => ({ name: basename(file.name), readings: file.readings }))
+      : undefined,
+  );
+  const cutFiles = files
+    .filter((file) => file.cut)
+    .map((file) => ({ name: basename(file.name), cut: file.cut }));
   const html = renderReport({
     cutFiles,
     sessions,

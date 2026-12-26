@@ -26,12 +26,20 @@ function night(file, { start, seconds, change, before, after, music }) {
 
 // Spring: 00:59:59+00:00 is followed by 02:00:00+01:00. Music 00:40+00:00 to 02:20+01:00.
 night("spring-forward.csv", {
-  start: Date.parse("2026-03-29T00:00:00Z"), seconds: 2 * 3600, change: Date.parse("2026-03-29T01:00:00Z"),
-  before: 0, after: 1, music: [Date.parse("2026-03-29T00:40:00Z"), Date.parse("2026-03-29T01:20:00Z")],
+  start: Date.parse("2026-03-29T00:00:00Z"),
+  seconds: 2 * 3600,
+  change: Date.parse("2026-03-29T01:00:00Z"),
+  before: 0,
+  after: 1,
+  music: [Date.parse("2026-03-29T00:40:00Z"), Date.parse("2026-03-29T01:20:00Z")],
 });
 
 // Autumn: 01:59:59+01:00 is followed by 01:00:00+00:00. Music 01:30+01:00 to 01:30+00:00.
 night("autumn-back.csv", {
-  start: Date.parse("2026-10-24T23:30:00Z"), seconds: 2.5 * 3600, change: Date.parse("2026-10-25T01:00:00Z"),
-  before: 1, after: 0, music: [Date.parse("2026-10-25T00:30:00Z"), Date.parse("2026-10-25T01:30:00Z")],
+  start: Date.parse("2026-10-24T23:30:00Z"),
+  seconds: 2.5 * 3600,
+  change: Date.parse("2026-10-25T01:00:00Z"),
+  before: 1,
+  after: 0,
+  music: [Date.parse("2026-10-25T00:30:00Z"), Date.parse("2026-10-25T01:30:00Z")],
 });

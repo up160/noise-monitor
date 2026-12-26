@@ -10,16 +10,22 @@ function section([b2, b1, b0], [a1, a0], rate) {
   const k = 2 * rate;
   const scale = k * k + a1 * k + a0;
   return {
-    b0: (b2 * k * k + b1 * k + b0) / scale, b1: (2 * b0 - 2 * b2 * k * k) / scale, b2: (b2 * k * k - b1 * k + b0) / scale,
-    a1: (2 * a0 - 2 * k * k) / scale, a2: (k * k - a1 * k + a0) / scale,
+    b0: (b2 * k * k + b1 * k + b0) / scale,
+    b1: (2 * b0 - 2 * b2 * k * k) / scale,
+    b2: (b2 * k * k - b1 * k + b0) / scale,
+    a1: (2 * a0 - 2 * k * k) / scale,
+    a2: (k * k - a1 * k + a0) / scale,
   };
 }
 
 /** The gain of filter sections in series at one frequency. */
 function gainAt(sections, frequency, rate) {
   const w = (2 * Math.PI * frequency) / rate;
-  const size = (c0, c1, c2) => Math.hypot(
-    c0 + c1 * Math.cos(w) + c2 * Math.cos(2 * w), c1 * Math.sin(w) + c2 * Math.sin(2 * w));
+  const size = (c0, c1, c2) =>
+    Math.hypot(
+      c0 + c1 * Math.cos(w) + c2 * Math.cos(2 * w),
+      c1 * Math.sin(w) + c2 * Math.sin(2 * w),
+    );
   return sections.reduce((gain, s) => (gain * size(s.b0, s.b1, s.b2)) / size(1, s.a1, s.a2), 1);
 }
 
@@ -41,7 +47,9 @@ function aWeighting(rate) {
 /** A sixth-order Butterworth octave band (IEC 61260-1, base ten) around a centre frequency. */
 function octaveBand(centre, rate) {
   // The bilinear transform bends frequencies, so the band edges are bent the other way first.
-  const [low, high] = [-0.15, 0.15].map((p) => 2 * rate * Math.tan((Math.PI * centre * 10 ** p) / rate));
+  const [low, high] = [-0.15, 0.15].map(
+    (p) => 2 * rate * Math.tan((Math.PI * centre * 10 ** p) / rate),
+  );
   const width = high - low;
   const square = low * high;
   // The low-pass pole at −1 gives one section; the pair at −½ ± i√¾ gives two, one for each
@@ -102,7 +110,9 @@ export function createLevelMeter(rate) {
     throw new RangeError("The sample rate must be a whole number of Hz from 44100 to 384000");
   }
   // The centres are the exact frequencies behind the names: 10^1.8 and 10^2.1 Hz.
-  const filters = [aWeighting(rate), octaveBand(10 ** 1.8, rate), octaveBand(10 ** 2.1, rate)].map(createFilter);
+  const filters = [aWeighting(rate), octaveBand(10 ** 1.8, rate), octaveBand(10 ** 2.1, rate)].map(
+    createFilter,
+  );
   const flatSamples = Math.round(rate * FLAT_SECONDS);
   let sums;
   let count;
@@ -146,7 +156,9 @@ export function createLevelMeter(rate) {
         if (run >= flatSamples) silent = true;
       }
       count += samples.length;
-      filters.forEach((filter, i) => { sums[i] = filter.addEnergy(samples, sums[i]); });
+      filters.forEach((filter, i) => {
+        sums[i] = filter.addEnergy(samples, sums[i]);
+      });
     },
     take() {
       const levels = sums.map((sum) => 10 * Math.log10(sum / count));

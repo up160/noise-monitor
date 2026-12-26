@@ -1,7 +1,18 @@
 import { randomUUID } from "node:crypto";
 import {
-  appendFileSync, closeSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync,
-  statSync, utimesSync, writeFileSync, writeSync,
+  appendFileSync,
+  closeSync,
+  fsyncSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+  writeSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { createLevelMeter } from "./pcm-levels.js";
@@ -30,8 +41,10 @@ const two = (value) => String(value).padStart(2, "0");
 export function localTime(second) {
   const offset = -new Date(second * 1000).getTimezoneOffset();
   const size = Math.abs(offset);
-  return new Date((second + offset * 60) * 1000).toISOString().slice(0, 19)
-    + `${offset < 0 ? "-" : "+"}${two(Math.floor(size / 60))}:${two(size % 60)}`;
+  return (
+    new Date((second + offset * 60) * 1000).toISOString().slice(0, 19) +
+    `${offset < 0 ? "-" : "+"}${two(Math.floor(size / 60))}:${two(size % 60)}`
+  );
 }
 
 /** Minutes after midnight for "HH:MM". */
@@ -49,7 +62,9 @@ function nightOf(local, from, to) {
   const at = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
   if (from < to ? at < from || at >= to : at < from && at >= to) return null;
   if (at >= from) return local.slice(0, 10);
-  return new Date(Date.parse(`${local.slice(0, 10)}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${local.slice(0, 10)}T00:00:00Z`) - 86400000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 /** Epoch seconds of the latest reading in a night's files; a file cut short by a crash still counts. */
@@ -86,20 +101,22 @@ function claimFolder(folder) {
       return error.code === "EPERM";
     }
   };
-  const othersLive = () => readdirSync(folder)
-    .filter((name) => CLAIM.test(name) && join(resolve(folder), name) !== own)
-    .filter((name) => {
-      const live = isLive(name);
-      if (!live) rmSync(join(folder, name), { force: true });
-      return live;
-    }).length > 0;
+  const othersLive = () =>
+    readdirSync(folder)
+      .filter((name) => CLAIM.test(name) && join(resolve(folder), name) !== own)
+      .filter((name) => {
+        const live = isLive(name);
+        if (!live) rmSync(join(folder, name), { force: true });
+        return live;
+      }).length > 0;
 
   const giveUpAt = Date.now() + CLAIM_RETRY_MS;
   for (;;) {
     writeFileSync(own, "", { flag: "wx" });
     if (!othersLive()) break;
     rmSync(own, { force: true });
-    if (Date.now() >= giveUpAt) throw new Error(`Another recorder is already recording into ${folder}`);
+    if (Date.now() >= giveUpAt)
+      throw new Error(`Another recorder is already recording into ${folder}`);
     // Several starting together may all have stood aside, so try again after a different wait each.
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 35);
   }
@@ -109,7 +126,8 @@ function claimFolder(folder) {
     try {
       utimesSync(own, new Date(), new Date());
     } catch (error) {
-      if (error.code === "ENOENT") throw new Error(`Another recorder has taken over ${folder}`);
+      if (error.code === "ENOENT")
+        throw new Error(`Another recorder has taken over ${folder}`, { cause: error });
       throw error;
     }
     refreshed = Date.now();
@@ -117,7 +135,9 @@ function claimFolder(folder) {
   return {
     refresh,
     /** Check the claim before writing, if this process may have been frozen long enough to lose it. */
-    check: () => { if (Math.abs(Date.now() - refreshed) >= CLAIM_STALE_MS / 2) refresh(); },
+    check: () => {
+      if (Math.abs(Date.now() - refreshed) >= CLAIM_STALE_MS / 2) refresh();
+    },
     release() {
       held.delete(own);
       rmSync(own, { force: true });
@@ -143,7 +163,11 @@ function createFiles({ folder, from, to, report, sync, write }) {
     flush();
     closeSync(fd);
     file = undefined;
-    if (clipped) report(last, `${clipped} second${clipped === 1 ? "" : "s"} in ${name} reached full scale, so the true levels may be higher.`);
+    if (clipped)
+      report(
+        last,
+        `${clipped} second${clipped === 1 ? "" : "s"} in ${name} reached full scale, so the true levels may be higher.`,
+      );
   };
   const open = (hour, local) => {
     const stem = `${local.slice(0, 19).replaceAll(":", "-")}${local.slice(19).replace(":", "")}`;
@@ -159,7 +183,8 @@ function createFiles({ folder, from, to, report, sync, write }) {
   };
   const append = (text) => {
     try {
-      if (write(file.fd, text) !== text.length) throw new Error("The disk took only part of a reading");
+      if (write(file.fd, text) !== text.length)
+        throw new Error("The disk took only part of a reading");
       file.size += text.length;
     } catch (error) {
       // A full disk can leave half a row, which would make the whole night unreadable.
@@ -188,7 +213,11 @@ function createFiles({ folder, from, to, report, sync, write }) {
         night = itsNight;
       }
       if (second <= latest) {
-        if (!repeating) report(second, `This time is already recorded, so nothing is written until after ${localTime(latest)}. The clock may have been set back.`);
+        if (!repeating)
+          report(
+            second,
+            `This time is already recorded, so nothing is written until after ${localTime(latest)}. The clock may have been set back.`,
+          );
         repeating = true;
         return undefined;
       }
@@ -204,7 +233,8 @@ function createFiles({ folder, from, to, report, sync, write }) {
       file.last = second;
       file.unsynced ??= now;
       if (clipped) {
-        if (!file.clipped) report(second, "The input reached full scale, so the true level may be higher.");
+        if (!file.clipped)
+          report(second, "The input reached full scale, so the true level may be higher.");
         file.clipped += 1;
       }
       return undefined;
@@ -228,7 +258,15 @@ function createFiles({ folder, from, to, report, sync, write }) {
  *
  * Samples are measured and dropped: only levels are ever written.
  */
-export function createRecorder({ folder, rate, from, to, report = () => {}, sync = fsyncSync, write = writeSync }) {
+export function createRecorder({
+  folder,
+  rate,
+  from,
+  to,
+  report = () => {},
+  sync = fsyncSync,
+  write = writeSync,
+}) {
   const hours = { from: minutes(from, "from"), to: minutes(to, "to") };
   const meter = createLevelMeter(rate);
   mkdirSync(folder, { recursive: true });
@@ -268,8 +306,13 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
     const kind = result.invalid ? "invalid" : result.silent ? "silent" : null;
     const night = files.nightAt(result.second);
     if (night !== null && (kind !== fault || (kind && night !== faultNight))) {
-      if (kind === "silent") say(result.second, "There is no signal from the microphone, so nothing is recorded. Check microphone permission and the input device.");
-      if (kind === "invalid") say(result.second, "The audio could not be measured: some samples were not numbers.");
+      if (kind === "silent")
+        say(
+          result.second,
+          "There is no signal from the microphone, so nothing is recorded. Check microphone permission and the input device.",
+        );
+      if (kind === "invalid")
+        say(result.second, "The audio could not be measured: some samples were not numbers.");
       if (!kind) say(result.second, "The signal is back.");
       fault = kind;
       faultNight = night;
@@ -307,9 +350,18 @@ export function createRecorder({ folder, rate, from, to, report = () => {}, sync
       const later = Math.max(0, Math.min(adrift, start - (second + 1) * 1000));
       if (origin === undefined) {
         begin(start);
-      } else if (Math.abs(adrift) > BREAK_MS || (whole && Math.abs(shift + adrift - later) > BREAK_MS)) {
+      } else if (
+        Math.abs(adrift) > BREAK_MS ||
+        (whole && Math.abs(shift + adrift - later) > BREAK_MS)
+      ) {
         // Frequent small losses would otherwise fill the log.
-        if (!inBreak) say(start / 1000, adrift > 0 ? "Audio is missing before this time." : "The time of the audio went back. The clock may have been set back.");
+        if (!inBreak)
+          say(
+            start / 1000,
+            adrift > 0
+              ? "Audio is missing before this time."
+              : "The time of the audio went back. The clock may have been set back.",
+          );
         inBreak = true;
         begin(start);
       } else {

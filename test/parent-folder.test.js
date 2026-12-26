@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,7 +40,12 @@ test("a parent folder gives one report per night folder, named after it", () => 
     const out = join(directory, "out", "reports");
     const result = run([parent, out]);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(readdirSync(out).sort(), ["2026-10-23.html", "2026-10-24.html", "index.html", "trends.html"]);
+    assert.deepEqual(readdirSync(out).sort(), [
+      "2026-10-23.html",
+      "2026-10-24.html",
+      "index.html",
+      "trends.html",
+    ]);
     const single = join(directory, "single.html");
     assert.equal(run([join(parent, "2026-10-23", "a.csv"), single]).status, 0);
     assert.equal(readFileSync(join(out, "2026-10-23.html"), "utf8"), readFileSync(single, "utf8"));
@@ -120,32 +133,64 @@ const lockedFile = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 
 for (const [name, files, reason] of [
-  ["a malformed row", { "a.csv": evening, "b.csv": "timestamp,dba,band63,band125\n1,2\n" }, "b.csv: Line 2: expected four CSV fields"],
-  ["a malformed row in a night with one file", { "b.csv": "timestamp,dba,band63,band125\n1,2\n" }, "b.csv: Line 2: expected four CSV fields"],
+  [
+    "a malformed row",
+    { "a.csv": evening, "b.csv": "timestamp,dba,band63,band125\n1,2\n" },
+    "b.csv: Line 2: expected four CSV fields",
+  ],
+  [
+    "a malformed row in a night with one file",
+    { "b.csv": "timestamp,dba,band63,band125\n1,2\n" },
+    "b.csv: Line 2: expected four CSV fields",
+  ],
   // "$&", "$$" and "$`" are special in a replacement string, so must not reach one.
-  ...["b$&.csv", "b$$.csv", "b$`.csv"].map((file) => [`a malformed row in ${file}`,
-    { "a.csv": evening, [file]: "timestamp,dba,band63,band125\n1,2\n" }, `${file.replace("&", () => "&amp;")}: Line 2: expected four CSV fields`]),
-  ["overlapping files", { "a.csv": evening, "b.csv": evening }, "b.csv overlaps a.csv: its first reading "],
-  ["an unreadable file", { "a.csv": evening, "locked.csv": evening }, "locked.csv: EACCES: permission denied, open &#39;locked.csv&#39;"],
-  ["an unreadable file in a night with one file", { "locked.csv": evening }, "EACCES: permission denied, open &#39;locked.csv&#39;"],
+  ...["b$&.csv", "b$$.csv", "b$`.csv"].map((file) => [
+    `a malformed row in ${file}`,
+    { "a.csv": evening, [file]: "timestamp,dba,band63,band125\n1,2\n" },
+    `${file.replace("&", () => "&amp;")}: Line 2: expected four CSV fields`,
+  ]),
+  [
+    "overlapping files",
+    { "a.csv": evening, "b.csv": evening },
+    "b.csv overlaps a.csv: its first reading ",
+  ],
+  [
+    "an unreadable file",
+    { "a.csv": evening, "locked.csv": evening },
+    "locked.csv: EACCES: permission denied, open &#39;locked.csv&#39;",
+  ],
+  [
+    "an unreadable file in a night with one file",
+    { "locked.csv": evening },
+    "EACCES: permission denied, open &#39;locked.csv&#39;",
+  ],
 ]) {
   test(`the overview pages name the file but never its folder: ${name}`, () => {
     inTemp((directory) => {
       const parent = join(directory, "someone", "recordings");
       mkdirSync(join(parent, "n1"), { recursive: true });
-      for (const [file, text] of Object.entries(files)) writeFileSync(join(parent, "n1", file), text);
+      for (const [file, text] of Object.entries(files))
+        writeFileSync(join(parent, "n1", file), text);
       const out = join(directory, "out");
-      const result = spawnSync(process.execPath, ["--import", lockedFile, cli, parent, out], { encoding: "utf8" });
+      const result = spawnSync(process.execPath, ["--import", lockedFile, cli, parent, out], {
+        encoding: "utf8",
+      });
       assert.equal(result.status, 1, result.stderr);
       for (const page of ["index.html", "trends.html"]) {
         const html = readFileSync(join(out, page), "utf8");
-        assert.ok(html.includes(`Not reported: ${reason}`), `${page}: ${/Not reported[^<]*/.exec(html)}`);
+        assert.ok(
+          html.includes(`Not reported: ${reason}`),
+          `${page}: ${/Not reported[^<]*/.exec(html)}`,
+        );
         assert.ok(!html.includes("someone") && !html.includes(directory), `${page} shows a folder`);
       }
       // The terminal still says which night failed, and gives the full path of a file it names.
       assert.match(result.stderr, /^n1: /);
       if (Object.keys(files).length > 1 || files["locked.csv"]) {
-        assert.ok(result.stderr.includes(join(parent, "n1", Object.keys(files).at(-1))), result.stderr);
+        assert.ok(
+          result.stderr.includes(join(parent, "n1", Object.keys(files).at(-1))),
+          result.stderr,
+        );
       }
     });
   });
