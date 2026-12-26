@@ -1,11 +1,7 @@
-import { builtinRules } from "eslint/use-at-your-own-risk";
-
-/** ESLint's own recommended rules, which it otherwise shares only through another package. */
-const recommended = [...builtinRules]
-  .filter(([, rule]) => rule.meta.docs.recommended)
-  .map(([name]) => [name, "error"]);
+import js from "@eslint/js";
 
 export default [
+  js.configs.recommended,
   {
     languageOptions: {
       globals: {
@@ -19,6 +15,5 @@ export default [
         structuredClone: false,
       },
     },
-    rules: Object.fromEntries(recommended),
   },
 ];
