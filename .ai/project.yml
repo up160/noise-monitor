@@ -1,9 +1,8 @@
-engineering_system_version: "0.1.29"
 phase: "discovery"
 paused: false
 stack_profile: "automation-script"
 orchestration:
-  enabled: true
+  enabled: false
   runner: "local-macos"
   target_extra_monthly_cost_gbp: 0
   max_extra_monthly_cost_gbp: 5
