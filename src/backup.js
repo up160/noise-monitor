@@ -5,125 +5,166 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 
-const COPY = /^noise-monitor-(\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\dZ$/;
-/** Written after the files it lists, so a copy without it is unfinished. */
+const RESULTS = ["recordings", "reports"];
 const CHECKSUMS = "checksums.json";
+const COPY = /^noise-monitor-(\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\dZ$/;
 const DAYS_KEPT = 7;
 const WEEKS_KEPT = 4;
+/** A backup's working folder. Only one can exist, so it also stops two running at once. */
+const UNFINISHED = "noise-monitor-unfinished";
+/** One this old was left by a backup that was cut off. */
+const STALE_HOURS = 6;
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** The measurements and reports in a project folder or a copy of one. Nothing else is copied. */
-function resultFiles(root) {
-  return ["recordings", "reports"]
-    .filter((folder) => existsSync(join(root, folder)))
-    .flatMap((folder) =>
-      readdirSync(join(root, folder), { recursive: true }).map((name) => join(folder, name)),
-    )
-    .filter((name) => /^[^.].*\.(csv|html)$/i.test(basename(name)))
-    .filter((name) => statSync(join(root, name)).isFile());
+/** The day a copy was made, in days since 1 January 1970. NaN if this is not the name of a copy. */
+const dayOf = (name) => Date.parse(COPY.exec(name)?.[1]) / 86400000;
+
+/** The measurements and reports in a project folder or a copy of one. Links inside are not followed. */
+function resultFiles(root, onLink = () => {}) {
+  // Not readdirSync's own `recursive`, which goes into links to folders.
+  const list = (folder) =>
+    readdirSync(join(root, folder), { withFileTypes: true }).flatMap((entry) => {
+      const name = join(folder, entry.name);
+      if (entry.isSymbolicLink()) onLink(name);
+      if (entry.isDirectory()) return list(name);
+      return entry.isFile() && /^[^.].*\.(csv|html)$/i.test(entry.name) ? [name] : [];
+    });
+  const names = RESULTS.filter((name) => existsSync(join(root, name))).flatMap(list);
+  // Copies of nothing would in time replace the good ones.
+  if (!names.some((name) => name.startsWith("recordings"))) {
+    throw new Error("there are no readings in recordings");
+  }
+  return names;
 }
 
-/** Throw if any file listed in the checksums is missing or different. */
+/** Throw unless the results in a folder are exactly those listed. */
 function check(root, checksums) {
   const found = new Set(resultFiles(root));
-  const damaged = Object.keys(checksums).filter(
+  const wrong = [...new Set([...Object.keys(checksums), ...found])].filter(
     (name) => !found.has(name) || sha256(readFileSync(join(root, name))) !== checksums[name],
   );
-  if (damaged.length) throw new Error(`damaged or missing in the copy: ${damaged.join(", ")}`);
+  if (wrong.length) throw new Error(`damaged, missing or not listed: ${wrong.sort().join(", ")}`);
 }
 
 const readChecksums = (copy) => JSON.parse(readFileSync(join(copy, CHECKSUMS), "utf8"));
 
 /** Copy files without overwriting any. Returns the checksums of what was read. */
-function copyFiles(from, to, names, write = writeFileSync) {
+function copyFiles(from, to, names, write) {
   const checksums = {};
   for (const name of names) {
+    const { mode } = statSync(join(from, name));
     const data = readFileSync(join(from, name));
     mkdirSync(dirname(join(to, name)), { recursive: true });
-    write(join(to, name), data, { flag: "wx", flush: true });
+    write(join(to, name), data, { flag: "wx", flush: true, mode });
     checksums[name] = sha256(data);
   }
   return checksums;
 }
 
-/** Do the work of filling a new folder. If it fails, remove the folder. */
-function fill(folder, work) {
-  try {
-    work();
-  } catch (error) {
-    try {
-      rmSync(folder, { recursive: true, force: true });
-    } catch {
-      // The first error says more, as when the disk was unplugged.
-    }
-    throw error;
-  }
-}
-
 /** Of these copies, those that are not the newest of one of the latest days or weeks. */
 export function expiredCopies(names) {
   const newestFirst = [...names].sort().reverse();
-  const day = (name) => Date.parse(COPY.exec(name)[1]) / 86400000;
-  // Day 0, 1 January 1970, was a Thursday. Weeks start on a Monday.
-  const week = (name) => Math.floor((day(name) + 3) / 7);
+  // Day 0 was a Thursday. Weeks start on a Monday.
+  const weekOf = (name) => Math.floor((dayOf(name) + 3) / 7);
   const newestOfEach = (period, count) =>
     newestFirst
       .filter((name, index) => index === 0 || period(name) !== period(newestFirst[index - 1]))
       .slice(0, count);
-  const kept = [...newestOfEach(day, DAYS_KEPT), ...newestOfEach(week, WEEKS_KEPT)];
+  const kept = [...newestOfEach(dayOf, DAYS_KEPT), ...newestOfEach(weekOf, WEEKS_KEPT)];
   return newestFirst.filter((name) => !kept.includes(name));
 }
 
+function startWork(folder) {
+  const work = join(folder, UNFINISHED);
+  if (existsSync(work)) {
+    if (Math.abs(Date.now() - statSync(work).mtimeMs) < STALE_HOURS * 3600000) {
+      throw new Error(
+        `another backup is running, or was cut off in the last ${STALE_HOURS} hours. ` +
+          `If none is running, delete ${work}`,
+      );
+    }
+    rmSync(work, { recursive: true });
+  }
+  mkdirSync(work, { mode: 0o700 });
+  return work;
+}
+
 /**
- * Copy the results in `project` to a new dated folder in `folder`, check them, then remove
- * expired and unfinished copies. Returns the copy's path and its number of files.
+ * Copy the results in `project` to a new dated folder in `folder`, then remove expired copies.
+ * A copy is made and checked in the working folder, and gets its dated name only then. Returns
+ * the copy's path, its number of files and any warnings.
  */
 export function makeCopy(project, folder, write = writeFileSync) {
   // Creating it could fill the main disk when the disk it belongs to is not connected.
   if (!existsSync(folder)) throw new Error(`${folder} is not there. Is its disk connected?`);
-  const [inside, outside] = [folder, project].map((path) => realpathSync.native(path) + sep);
-  if (inside.startsWith(outside)) throw new Error(`${folder} is inside the project folder`);
-  const names = resultFiles(project);
-  // Copies of nothing would in time replace the good ones.
-  if (!names.some((name) => name.startsWith("recordings"))) {
-    throw new Error("there are no readings in recordings");
+  const real = (path) => realpathSync.native(path) + sep;
+  const originals = [project, ...RESULTS.map((name) => join(project, name)).filter(existsSync)];
+  if (originals.some((path) => real(folder).startsWith(real(path)))) {
+    throw new Error(`${folder} must be outside the project, its recordings and its reports`);
   }
+  const warnings = [];
+  const names = resultFiles(project, (link) =>
+    warnings.push(`${link} is a link, so it was not copied`),
+  );
 
-  const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
-  const copy = join(folder, `noise-monitor-${stamp}Z`);
-  mkdirSync(copy);
-  fill(copy, () => {
-    const checksums = copyFiles(project, copy, names, write);
-    write(join(copy, CHECKSUMS), JSON.stringify(checksums, null, 2), { flag: "wx", flush: true });
-    check(copy, readChecksums(copy));
-  });
+  const work = startWork(folder);
+  try {
+    const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+    const name = `noise-monitor-${stamp}Z`;
+    const unchecked = join(work, name);
+    mkdirSync(unchecked, { mode: 0o700 });
+    const checksums = copyFiles(project, unchecked, names, write);
+    write(join(unchecked, CHECKSUMS), JSON.stringify(checksums, null, 2), { flush: true });
+    check(unchecked, readChecksums(unchecked));
+    renameSync(unchecked, join(folder, name));
 
-  const copies = readdirSync(folder).filter((name) => COPY.test(name));
-  const finished = copies.filter((name) => existsSync(join(folder, name, CHECKSUMS)));
-  const expired = expiredCopies(finished);
-  for (const name of copies.filter((each) => !finished.includes(each) || expired.includes(each))) {
-    rmSync(join(folder, name), { recursive: true });
+    const copies = readdirSync(folder).filter(dayOf);
+    const later = copies.filter((each) => each > name).length;
+    if (later) {
+      warnings.push(
+        `${later} cop${later === 1 ? "y is" : "ies are"} dated later than this one, ` +
+          "so the clock is or was wrong. Later copies are never removed",
+      );
+    }
+    for (const expired of expiredCopies(copies.filter((each) => each <= name))) {
+      try {
+        renameSync(join(folder, expired), join(work, expired));
+      } catch (error) {
+        warnings.push(`${expired} could not be removed: ${error.message}`);
+      }
+    }
+    return { copy: join(folder, name), count: names.length, warnings };
+  } finally {
+    try {
+      rmSync(work, { recursive: true, force: true });
+    } catch (error) {
+      warnings.push(`${work} could not be removed: ${error.message}`);
+    }
   }
-  return { copy, count: names.length };
 }
 
 /** Put a copy into an empty or new folder. A damaged copy is refused. Returns its number of files. */
-export function restoreCopy(copy, folder) {
+export function restoreCopy(copy, folder, write = writeFileSync) {
   const checksums = readChecksums(copy);
   check(copy, checksums);
   mkdirSync(folder, { recursive: true });
   if (readdirSync(folder).length) throw new Error(`${folder} is not empty`);
   const names = Object.keys(checksums);
-  fill(folder, () => {
-    copyFiles(copy, folder, names);
+  try {
+    copyFiles(copy, folder, names, write);
     check(folder, checksums);
-  });
+  } catch (error) {
+    throw new Error(`${error.message}. Files already restored are still in ${folder}`, {
+      cause: error,
+    });
+  }
   return names.length;
 }

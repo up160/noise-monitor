@@ -6,9 +6,11 @@ const files = (count) => `${count} file${count === 1 ? "" : "s"}`;
 
 /** Copy the results to the folder set in the config, or say that none is set. */
 function backUp() {
-  const { backupFolder } = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, "utf8")) : {};
+  const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, "utf8")) : {};
+  const backupFolder = config?.backupFolder;
   if (!backupFolder) return `Nothing was copied: ${CONFIG} does not set backupFolder.`;
-  const { copy, count } = makeCopy(".", backupFolder);
+  const { copy, count, warnings } = makeCopy(".", backupFolder);
+  for (const warning of warnings) console.error(`Warning: ${warning}`);
   return `Copied ${files(count)} to ${copy}`;
 }
 

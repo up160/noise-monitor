@@ -93,7 +93,8 @@ Levels are relative to the loudest the input can carry, so they are negative.
 
 Everything is on one disk, so a disk failure or a deleted folder would lose it. To keep dated
 copies somewhere else, create `config.json` in the project folder (Git ignores it) and name a folder
-that already exists, on another disk if you can:
+that already exists, on another disk if you can (a folder inside that disk, not the disk itself, so
+that an unplugged disk is noticed):
 
 ```json
 { "backupFolder": "/path/to/second/folder" }
@@ -108,12 +109,16 @@ node src/backup-cli.js
 
 Each run copies the `.csv` and `.html` files in `recordings/` and `reports/`, and nothing else, to a
 new folder such as `noise-monitor-2026-10-24T08-00-00Z` (the time is UTC). It reads the copy back to
-check it, and never changes the originals. It then removes older copies, keeping the newest from
-each of the latest seven days and four weeks that have one. So a file you delete can be brought back
-for about three weeks.
+check it, and never changes the originals. Links inside those folders are not followed; a warning
+names each one.
 
-If the second folder is missing or full, or there are no recordings, the reason is on stderr and the
-exit code is 1. Earlier copies stay.
+It then removes older copies, keeping the newest from each of the latest seven days and four weeks
+that have one. With a copy every day, a file you delete can be brought back for a week, or for about
+three weeks if it was in the last copy of a week (weeks end on Sunday).
+
+If the second folder is missing or full, or there are no readings, the reason is on stderr and the
+exit code is 1. Earlier copies stay. A backup that was cut off leaves `noise-monitor-unfinished`
+behind, which stops others for six hours and is then cleared.
 
 To get a copy back, name it and an empty or new folder:
 
@@ -121,8 +126,8 @@ To get a copy back, name it and an empty or new folder:
 node src/backup-cli.js restore /path/to/second/folder/noise-monitor-2026-10-24T08-00-00Z restored
 ```
 
-It never overwrites anything. If files in the copy are damaged or missing, it names them and restores
-nothing. Then move `recordings` and `reports` from the new folder to where you want them.
+It never overwrites or deletes anything. If files in the copy are damaged, missing or unexpected, it
+names them and restores nothing. Then move `recordings` and `reports` to where you want them.
 
 ## How this repo is built
 

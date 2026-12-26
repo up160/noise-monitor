@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { expiredCopies, makeCopy } from "../src/backup.js";
+import { expiredCopies, makeCopy, restoreCopy } from "../src/backup.js";
 
 const cli = fileURLToPath(new URL("../src/backup-cli.js", import.meta.url));
 
@@ -76,7 +80,7 @@ test("a dated copy can be restored into an empty folder, and the originals are u
 
 test("copying is off until the config names a folder", () => {
   inTemp(({ project, second, run }) => {
-    for (const config of [undefined, "{}"]) {
+    for (const config of [undefined, "{}", "null"]) {
       rmSync(join(project, "config.json"), { force: true });
       if (config) put(project, { "config.json": config });
       const result = run();
@@ -91,64 +95,21 @@ test("copying is off until the config names a folder", () => {
   });
 });
 
-test("only measurements and reports are copied, never sound", () => {
-  inTemp(({ project, second, run }) => {
+test("only measurements and reports are copied, never sound, and links are named", () => {
+  inTemp(({ directory, project, second, run }) => {
+    put(directory, { "elsewhere/d.csv": "not in the project" });
+    symlinkSync(join(directory, "elsewhere"), join(project, "recordings/linked"));
     put(project, {
       "recordings/2026-10-23/a.wav": "sound",
       "recordings/recorder.log": "log",
       "recordings/2026-10-23/._a.csv": "macOS copy",
       "other/c.csv": "not a result",
     });
-    assert.equal(run().status, 0);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "Warning: recordings/linked is a link, so it was not copied\n");
     const copy = contents(join(second, readdirSync(second)[0]));
     assert.deepEqual(Object.keys(copy).sort(), ["checksums.json", ...Object.keys(RESULTS)]);
-  });
-});
-
-test("the newest copy is kept for each of the latest seven days and four weeks", () => {
-  const copy = (date, time = "06-00-00") => `noise-monitor-${date}T${time}Z`;
-  // 1 March 2026 is a Sunday, so weeks end on the 1st, 8th, 15th, 22nd and 29th.
-  const daily = Array.from({ length: 31 }, (_, n) =>
-    copy(`2026-03-${String(n + 1).padStart(2, "0")}`),
-  );
-  const earlier = copy("2026-03-31", "05-00-00");
-  const expired = expiredCopies([earlier, ...daily].reverse());
-  assert.deepEqual(
-    daily.filter((name) => !expired.includes(name)).map((name) => name.slice(22, 24)),
-    ["15", "22", "25", "26", "27", "28", "29", "30", "31"],
-  );
-  assert.ok(expired.includes(earlier));
-  // Copies that stop for a while do not run out: only newer ones replace them.
-  assert.deepEqual(expiredCopies(daily.slice(0, 7)), []);
-});
-
-test("a new copy removes expired and unfinished ones, and nothing else", () => {
-  inTemp(({ second, run }) => {
-    const copy = (day) => `noise-monitor-2020-01-${day}T06-00-00Z`;
-    const days = ["01", "02", "03", "04", "05", "06", "07", "08", "09"];
-    for (const day of days) put(second, { [`${copy(day)}/checksums.json`]: "{}" });
-    // Cut off before its checksums were written, so it must not count as the copy for its day.
-    const unfinished = "noise-monitor-2020-01-09T07-00-00Z";
-    put(second, { [`${unfinished}/recordings/a.csv`]: "", "2020-01-01/mine.csv": "" });
-    assert.equal(run().status, 0);
-    const left = readdirSync(second).sort();
-    assert.deepEqual(left.slice(0, -1), [
-      "2020-01-01",
-      ...["04", "05", "06", "07", "08", "09"].map(copy),
-    ]);
-    assert.equal(left.length, 8);
-  });
-});
-
-test("a missing second folder fails with a clear message and is not created", () => {
-  inTemp(({ project, second, run }) => {
-    rmSync(second, { recursive: true });
-    const before = contents(project);
-    const result = run();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /^Backup failed: .*second is not there\. Is its disk connected\?/);
-    assert.ok(!existsSync(second));
-    assert.deepEqual(contents(project), before);
   });
 });
 
@@ -169,78 +130,219 @@ test("a full second folder fails, and leaves the originals and earlier copies as
   });
 });
 
-test("a copy that does not match what was read is not kept", () => {
+test("a copy gets its dated name last, and a recording may grow while it is copied", () => {
   inTemp(({ project, second }) => {
-    const write = (path, data, options) =>
-      writeFileSync(path, path.endsWith("a.csv") ? data.subarray(1) : data, options);
-    assert.throws(
-      () => makeCopy(project, second, write),
-      /damaged or missing in the copy: .*a\.csv/,
-    );
-    assert.deepEqual(readdirSync(second), []);
-  });
-});
-
-test("a recording that grows while it is copied does not fail the copy", () => {
-  inTemp(({ project, second }) => {
+    const name = "recordings/2026-10-23/a.csv";
     const write = (path, data, options) => {
+      assert.deepEqual(readdirSync(second), ["noise-monitor-unfinished"]);
       writeFileSync(path, data, options);
-      writeFileSync(join(project, "recordings/2026-10-23/a.csv"), "new row\n", { flag: "a" });
+      writeFileSync(join(project, name), "new row\n", { flag: "a" });
     };
     const { copy } = makeCopy(project, second, write);
-    const name = "recordings/2026-10-23/a.csv";
+    assert.deepEqual(readdirSync(second), [basename(copy)]);
     assert.equal(contents(copy)[name], RESULTS[name]);
   });
 });
 
-test("a damaged copy is not restored, and the damaged files are named", () => {
-  inTemp(({ directory, second, run }) => {
-    run();
-    const copy = join(second, readdirSync(second)[0]);
-    const restored = join(directory, "restored");
-    put(copy, { "recordings/2026-10-23/a.csv": "changed" });
-    rmSync(join(copy, "reports/2026-10-23.html"));
-    const damaged = run("restore", copy, restored);
-    assert.equal(damaged.status, 1);
-    assert.match(
-      damaged.stderr,
-      /^Restore failed: damaged or missing in the copy: recordings\/2026-10-23\/a\.csv, reports\/2026-10-23\.html\n$/,
-    );
-    rmSync(join(copy, "checksums.json"));
-    const unfinished = run("restore", copy, restored);
-    assert.equal(unfinished.status, 1);
-    assert.match(unfinished.stderr, /^Restore failed: .*checksums\.json/);
-    assert.ok(!existsSync(restored));
+const copyDated = (date, hour = "06") => `noise-monitor-${date}T${hour}-00-00Z`;
+
+test("a day's last copy is kept for a week, and a week's last copy for three weeks", () => {
+  const dateOf = (day) => new Date(Date.UTC(2026, 2, 2 + day)).toISOString().slice(0, 10);
+  // How many days each of the first week's copies lasts, Monday's first, with two copies a day.
+  const lasted = { "05": [], "06": [] };
+  let kept = [];
+  for (let today = 0; today < 40; today += 1) {
+    kept.push(copyDated(dateOf(today), "05"), copyDated(dateOf(today), "06"));
+    const expired = expiredCopies(kept);
+    kept = kept.filter((name) => !expired.includes(name));
+    for (let day = 0; day < 7; day += 1) {
+      for (const hour of ["05", "06"]) {
+        if (expired.includes(copyDated(dateOf(day), hour))) lasted[hour][day] = today - day;
+      }
+    }
+  }
+  assert.deepEqual(lasted, { "05": [0, 0, 0, 0, 0, 0, 0], "06": [7, 7, 7, 7, 7, 7, 22] });
+});
+
+const januaryCopies = (year, count) =>
+  Array.from({ length: count }, (_, n) => copyDated(`${year}-01-0${n + 1}`));
+
+test("a new copy removes expired ones, and nothing else", () => {
+  inTemp(({ second, run }) => {
+    const older = januaryCopies(2020, 9);
+    // Not names this tool could have written.
+    const others = ["2020-01-01", copyDated("2020-99-99"), `${older[0]} copy`];
+    for (const name of [...older, ...others]) mkdirSync(join(second, name));
+    const result = run();
+    assert.equal(result.stderr, "");
+    const made = basename(result.stdout.trim());
+    assert.deepEqual(readdirSync(second).sort(), [...others, ...older.slice(3), made].sort());
   });
+});
+
+test("copies dated in the future are left alone, and never push out the new copy", () => {
+  inTemp(({ second, run }) => {
+    const later = januaryCopies(2999, 8);
+    for (const name of later) mkdirSync(join(second, name));
+    const result = run();
+    assert.equal(result.status, 0);
+    assert.match(result.stderr, /^Warning: 8 copies are dated later than this one, .*clock/);
+    assert.deepEqual(readdirSync(second).sort(), [basename(result.stdout.trim()), ...later]);
+  });
+});
+
+test("an old copy that cannot be removed is a warning, because the new copy is good", () => {
+  inTemp(({ project, second }) => {
+    const older = januaryCopies(2020, 7);
+    for (const name of older) mkdirSync(join(second, name));
+    const write = (path, data, options) => {
+      writeFileSync(path, data, options);
+      // Something in the way of the oldest copy when it is moved out.
+      put(second, { [`noise-monitor-unfinished/${older[0]}/a`]: "" });
+    };
+    const { copy, warnings } = makeCopy(project, second, write);
+    assert.ok(existsSync(copy));
+    assert.match(warnings.join(), /^noise-monitor-2020-01-01\S+ could not be removed: ENOTEMPTY/);
+  });
+});
+
+test("two runs cannot overlap, and one that was cut off stops blocking after six hours", () => {
+  inTemp(({ second, run }) => {
+    put(second, { "noise-monitor-unfinished/copy/recordings/a.csv": "" });
+    const before = contents(second);
+    const blocked = run();
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /^Backup failed: another backup is running/);
+    assert.deepEqual(contents(second), before);
+
+    const sevenHoursAgo = Date.now() / 1000 - 7 * 3600;
+    utimesSync(join(second, "noise-monitor-unfinished"), sevenHoursAgo, sevenHoursAgo);
+    assert.equal(run().status, 0);
+    assert.match(readdirSync(second).join(), /^noise-monitor-[\dTZ-]+$/);
+  });
+});
+
+test("a backup that cannot be made safely is refused, with the reason", () => {
+  const config = (backupFolder) => ({ "config.json": JSON.stringify({ backupFolder }) });
+  const cases = [
+    [
+      /second is not there\. Is its disk connected\?/,
+      ({ second }) => rmSync(second, { recursive: true }),
+    ],
+    [/reports must be outside the project/, ({ project }) => put(project, config("reports"))],
+    [
+      /second must be outside the project/,
+      ({ project, second }) => {
+        rmSync(join(project, "recordings"), { recursive: true });
+        put(second, { "2026-10-23/a.csv": "" });
+        symlinkSync(second, join(project, "recordings"));
+      },
+    ],
+    // Copies of nothing would in time replace the good ones.
+    [
+      /no readings in recordings/,
+      ({ project }) => rmSync(join(project, "recordings"), { recursive: true }),
+    ],
+  ];
+  for (const [reason, change] of cases) {
+    inTemp((folders) => {
+      change(folders);
+      const before = contents(folders.directory);
+      const result = folders.run();
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^Backup failed: /);
+      assert.match(result.stderr, reason);
+      assert.deepEqual(contents(folders.directory), before);
+    });
+  }
+});
+
+test("a copy or a list that was not written correctly is not kept", () => {
+  inTemp(({ project, second }) => {
+    const change = (name, edit) => (path, data, options) =>
+      writeFileSync(path, path.endsWith(name) ? edit(String(data)) : data, options);
+    for (const write of [
+      change("a.csv", (text) => text.slice(1)),
+      change("checksums.json", (text) => text.replace(/.*a\.csv.*\n/, "")),
+    ]) {
+      assert.throws(
+        () => makeCopy(project, second, write),
+        /damaged, missing or not listed: .*a\.csv$/,
+      );
+      assert.deepEqual(readdirSync(second), []);
+    }
+  });
+});
+
+test("copies and restored files are as private as the originals", () => {
+  inTemp(({ directory, project, second }) => {
+    chmodSync(join(project, "recordings/2026-10-23/a.csv"), 0o600);
+    const { copy } = makeCopy(project, second);
+    restoreCopy(copy, join(directory, "restored"));
+    const mode = (path) => statSync(path).mode & 0o777;
+    assert.equal(mode(copy), 0o700);
+    assert.equal(mode(join(directory, "restored/recordings/2026-10-23/a.csv")), 0o600);
+  });
+});
+
+test("a copy is not restored unless its files and its list match exactly", () => {
+  const list = (copy, edit) => {
+    const path = join(copy, "checksums.json");
+    writeFileSync(path, JSON.stringify(edit(JSON.parse(readFileSync(path, "utf8")))));
+  };
+  const cases = [
+    [/2026-10-23\/a\.csv$/m, (copy) => put(copy, { "recordings/2026-10-23/a.csv": "changed" })],
+    [/reports\/2026-10-23\.html$/m, (copy) => rmSync(join(copy, "reports/2026-10-23.html"))],
+    [
+      /2026-10-24\/b\.csv$/m,
+      (copy) => list(copy, (all) => ({ ...all, "recordings/2026-10-24/b.csv": undefined })),
+    ],
+    [/a\.csv, .*b\.csv, .*html$/m, (copy) => list(copy, () => ({}))],
+    [/\.\.\/outside\.csv$/m, (copy) => list(copy, (all) => ({ ...all, "../outside.csv": "0" }))],
+    [
+      /no readings/,
+      (copy) =>
+        ["recordings", "reports"].map((name) => rmSync(join(copy, name), { recursive: true })),
+    ],
+    [/checksums\.json/, (copy) => rmSync(join(copy, "checksums.json"))],
+  ];
+  for (const [reason, damage] of cases) {
+    inTemp(({ directory, project, second, run }) => {
+      const { copy } = makeCopy(project, second);
+      damage(copy);
+      const result = run("restore", copy, join(directory, "restored"));
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^Restore failed: /);
+      assert.match(result.stderr, reason);
+      assert.ok(!existsSync(join(directory, "restored")));
+    });
+  }
 });
 
 test("restoring refuses a folder that is not empty", () => {
   inTemp(({ project, second, run }) => {
-    run();
+    const { copy } = makeCopy(project, second);
     const before = contents(project);
-    const result = run("restore", join(second, readdirSync(second)[0]), project);
+    const result = run("restore", copy, project);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^Restore failed: .*project is not empty/);
     assert.deepEqual(contents(project), before);
   });
 });
 
-test("without any readings no copy is made, so a deleted folder cannot push out good copies", () => {
-  inTemp(({ project, second, run }) => {
-    rmSync(join(project, "recordings"), { recursive: true });
-    const result = run();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /^Backup failed: there are no readings in recordings/);
-    assert.deepEqual(readdirSync(second), []);
-  });
-});
-
-test("a second folder inside the project folder is refused", () => {
-  inTemp(({ project, run }) => {
-    put(project, { "config.json": '{ "backupFolder": "recordings" }' });
-    const result = run();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /^Backup failed: .*recordings is inside the project folder/);
+test("a restore that goes wrong says so, and deletes nothing", () => {
+  inTemp(({ directory, project, second }) => {
+    const { copy } = makeCopy(project, second);
+    const restored = join(directory, "restored");
+    const write = (path, data, options) => {
+      put(restored, { "mine.txt": "mine" });
+      writeFileSync(path, path.endsWith("a.csv") ? "wrong" : data, options);
+    };
+    assert.throws(
+      () => restoreCopy(copy, restored, write),
+      /a\.csv\. Files already restored are still in .*restored$/,
+    );
+    assert.equal(contents(restored)["mine.txt"], "mine");
   });
 });
 
