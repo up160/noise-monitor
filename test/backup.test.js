@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -13,6 +13,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,14 +79,17 @@ test("a dated copy can be restored into an empty folder, and the originals are u
   });
 });
 
-test("copying is off until the config names a folder", () => {
+test("nothing is copied until the config names a folder, and the command says so and fails", () => {
   inTemp(({ project, second, run }) => {
     for (const config of [undefined, "{}", "null"]) {
       rmSync(join(project, "config.json"), { force: true });
       if (config) put(project, { "config.json": config });
       const result = run();
-      assert.equal(result.status, 0, result.stderr);
-      assert.match(result.stdout, /^Nothing was copied: config\.json does not set backupFolder/);
+      assert.equal(result.status, 1);
+      assert.match(
+        result.stderr,
+        /^Backup failed: nothing was copied: \/.*project\/config\.json does not set backupFolder\n$/,
+      );
     }
     assert.deepEqual(readdirSync(second), []);
     put(project, { "config.json": "{" });
@@ -186,23 +190,34 @@ test("copies dated in the future are left alone, and never push out the new copy
     for (const name of later) mkdirSync(join(second, name));
     const result = run();
     assert.equal(result.status, 0);
-    assert.match(result.stderr, /^Warning: 8 copies are dated later than this one, .*clock/);
+    assert.match(
+      result.stderr,
+      /^Warning: 8 copies are dated later than this one, .*clock.* delete them by hand/,
+    );
     assert.deepEqual(readdirSync(second).sort(), [basename(result.stdout.trim()), ...later]);
   });
 });
 
-test("an old copy that cannot be removed is a warning, because the new copy is good", () => {
+test("an old copy that cannot be removed is a warning, and does not block later backups", (t) => {
   inTemp(({ project, second }) => {
     const older = januaryCopies(2020, 7);
     for (const name of older) mkdirSync(join(second, name));
-    const write = (path, data, options) => {
-      writeFileSync(path, data, options);
-      // Something in the way of the oldest copy when it is moved out.
-      put(second, { [`noise-monitor-unfinished/${older[0]}/a`]: "" });
-    };
-    const { copy, warnings } = makeCopy(project, second, write);
-    assert.ok(existsSync(copy));
-    assert.match(warnings.join(), /^noise-monitor-2020-01-01\S+ could not be removed: ENOTEMPTY/);
+    // As if a file in the oldest copy were locked.
+    const remove = fs.rmSync;
+    const mock = t.mock.method(fs, "rmSync", (path, options) => {
+      if (`${path} ${readdirSync(path)}`.includes(older[0])) throw new Error("EPERM");
+      remove(path, options);
+    });
+    syncBuiltinESMExports();
+    try {
+      const { copy, warnings } = makeCopy(project, second);
+      assert.ok(existsSync(copy));
+      assert.deepEqual(warnings, [`${older[0]} could not be removed: EPERM`]);
+      assert.ok(!existsSync(join(second, "noise-monitor-unfinished")));
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
   });
 });
 

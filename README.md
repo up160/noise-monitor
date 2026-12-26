@@ -101,11 +101,11 @@ that an unplugged disk is noticed):
 { "backupFolder": "/path/to/second/folder" }
 ```
 
-Then run this from the project folder, by hand or from a daily schedule. Until `backupFolder` is
-set, it does nothing.
+Then run this, by hand or from a daily schedule. Until `backupFolder` is set, it copies nothing, says
+so and exits 1.
 
 ```bash
-node src/backup-cli.js
+cd /path/to/project && node src/backup-cli.js
 ```
 
 Each run copies the `.csv` and `.html` files in `recordings/` and `reports/`, and nothing else, to a
@@ -119,7 +119,8 @@ three weeks if it was in the last copy of a week (weeks end on Sunday).
 
 If the second folder is missing or full, or there are no readings, the reason is on stderr and the
 exit code is 1. Earlier copies stay. A backup that was cut off leaves `noise-monitor-unfinished`
-behind, which stops others for six hours and is then cleared.
+behind, which stops others for six hours and is then cleared. If an expired copy cannot be deleted, a
+warning says why, and what is left of it has a name ending in `-expired`.
 
 To get a copy back, name it and an empty or new folder:
 

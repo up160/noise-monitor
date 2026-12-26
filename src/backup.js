@@ -131,12 +131,14 @@ export function makeCopy(project, folder, write = writeFileSync) {
     if (later) {
       warnings.push(
         `${later} cop${later === 1 ? "y is" : "ies are"} dated later than this one, ` +
-          "so the clock is or was wrong. Later copies are never removed",
+          "so the clock is or was wrong. They are kept: if their dates are wrong, you can delete them by hand",
       );
     }
     for (const expired of expiredCopies(copies.filter((each) => each <= name))) {
       try {
-        renameSync(join(folder, expired), join(work, expired));
+        // Renamed first, so that a copy only partly deleted never counts as one.
+        renameSync(join(folder, expired), join(folder, `${expired}-expired`));
+        rmSync(join(folder, `${expired}-expired`), { recursive: true });
       } catch (error) {
         warnings.push(`${expired} could not be removed: ${error.message}`);
       }
