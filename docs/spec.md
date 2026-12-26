@@ -81,6 +81,12 @@ readings on a Mac.
   existing file, and never let files overlap in time, so R1 can join them.
 - **R7 Calibration.** An optional file gives a level offset in dB for each input device. With one,
   the report can say the levels are calibrated; without one, it keeps saying they are relative.
+- **R8 Second copy.** A command copies the readings and reports, and no other kind of file, to a new
+  dated folder inside a second folder named in `config.json`. It is off until one is named. Each copy
+  is checked against what was read, and the originals are never changed. The newest copy from each of
+  the latest seven days and four weeks is kept. If the second folder is missing or full, or there are
+  no readings, it says why, exits 1 and leaves earlier copies alone. A restore command puts a copy
+  into an empty folder. It never overwrites, and refuses a damaged copy.
 
 ## Acceptance Criteria
 
@@ -104,7 +110,8 @@ Defined on each GitHub issue. The issue is authoritative.
 ## Data / Privacy / Security
 
 Numbers only: levels and band energies. Audio is measured in memory and never stored, so there
-is no recorded speech. Everything stays on the local machine. The repository contains no location or personal details. Real readings
+is no recorded speech. Everything stays on the local machine, except copies the owner sends to a second
+folder (R8). The repository contains no location or personal details. Real readings
 and reports stay out of version control (`recordings/` and `reports/` are ignored).
 
 ## Architecture Summary
