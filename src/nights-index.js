@@ -1,11 +1,6 @@
 import { nightBreaks } from "./readings.js";
+import { escapeHtml } from "./escape-html.js";
 import { badgeKeys, lateLabel, nightBadges } from "./report.js";
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character]);
-}
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
