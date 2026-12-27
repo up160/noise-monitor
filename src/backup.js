@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -96,11 +97,36 @@ export function expiredCopies(names) {
   return newestFirst.filter((name) => !kept.includes(name));
 }
 
-function startWork(folder) {
+/** The real path of a file or folder, ending in a separator so that it only starts with its parents'. */
+const real = (path) => realpathSync.native(path) + sep;
+
+/** Why removing the folder at this real path would, or could, delete any of these results, if so. */
+function reasonToKeep(folder, project, results) {
+  for (const name of results) {
+    let place;
+    try {
+      place = real(join(project, name));
+    } catch {
+      return `${name} is a link that cannot be followed, so it may lead there. Mend or delete the link`;
+    }
+    if (place.startsWith(folder)) {
+      return (
+        `${name} is in it, or links into it, so originals would be deleted. ` +
+        "Copy them out and use that copy instead"
+      );
+    }
+  }
+}
+
+function startWork(folder, whyKeep) {
   const work = join(folder, UNFINISHED);
   const age = Date.now() - statSync(work, { throwIfNoEntry: false })?.mtimeMs;
   try {
-    if (Math.abs(age) >= STALE_HOURS * 3600000) rmSync(work, { recursive: true, force: true });
+    if (Math.abs(age) >= STALE_HOURS * 3600000) {
+      const reason = whyKeep(UNFINISHED);
+      if (reason) throw new Error(`${UNFINISHED} could not be removed: ${reason}`);
+      rmSync(work, { recursive: true, force: true });
+    }
     mkdirSync(work, { mode: 0o700 });
   } catch (error) {
     // Another run made its own folder first, or began its copy while this one cleared an old folder.
@@ -122,17 +148,19 @@ function startWork(folder) {
 export function makeCopy(project, folder, write = writeFileSync) {
   // Creating it could fill the main disk when the disk it belongs to is not connected.
   if (!existsSync(folder)) throw new Error(`${folder} is not there. Is its disk connected?`);
-  const real = (path) => realpathSync.native(path) + sep;
   const originals = [project, ...RESULTS.map((name) => join(project, name)).filter(existsSync)];
   if (originals.some((path) => real(folder).startsWith(real(path)))) {
     throw new Error(`${folder} must be outside the project, its recordings and its reports`);
   }
   const warnings = [];
-  const names = resultFiles(project, (link) =>
-    warnings.push(`${link} is a link, so it was not copied`),
-  );
+  const links = [];
+  const names = resultFiles(project, (link) => links.push(link));
+  warnings.push(...links.map((link) => `${link} is a link, so it was not copied`));
+  const isThere = (name) => lstatSync(join(project, name), { throwIfNoEntry: false });
+  const results = [...RESULTS.filter(isThere), ...links];
+  const whyKeep = (name) => reasonToKeep(real(folder) + name + sep, project, results);
 
-  const work = startWork(folder);
+  const work = startWork(folder, whyKeep);
   try {
     const name = nameAt(Date.now());
     if (existsSync(join(folder, name))) {
@@ -161,6 +189,8 @@ export function makeCopy(project, folder, write = writeFileSync) {
     for (const each of [...folders.filter(isLeftover), ...expired]) {
       const leftover = isLeftover(each) ? each : each + EXPIRED;
       try {
+        const reason = whyKeep(each);
+        if (reason) throw new Error(reason);
         if (each !== leftover) renameSync(join(folder, each), join(folder, leftover));
         rmSync(join(folder, leftover), { recursive: true });
       } catch (error) {
