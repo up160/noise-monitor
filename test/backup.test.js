@@ -8,6 +8,7 @@ import fs, {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -299,6 +300,102 @@ test("a copy dated 1 January 1970 is removed like any other", () => {
     const result = run();
     assert.equal(result.stderr, "");
     assert.deepEqual(readdirSync(second).sort(), [late, basename(result.stdout.trim())]);
+  });
+});
+
+/** Put a link where the project has a file or folder, or nothing yet. */
+const replaceWithLink = (path, target) => {
+  rmSync(path, { recursive: true, force: true });
+  symlinkSync(target, path);
+};
+
+test("a copy, or what is left of one, is never removed while originals are really in it", () => {
+  const cases = {
+    "recordings links to the copy": ({ project }, copy) =>
+      replaceWithLink(join(project, "recordings"), copy),
+    "recordings links to a folder inside it": ({ project }, copy) =>
+      replaceWithLink(join(project, "recordings"), join(copy, "recordings")),
+    "recordings links to a link into it": ({ directory, project }, copy) => {
+      symlinkSync(join(copy, "recordings"), join(directory, "hop"));
+      replaceWithLink(join(project, "recordings"), join(directory, "hop"));
+    },
+    "reports links into it": ({ project }, copy) =>
+      replaceWithLink(join(project, "reports"), join(copy, "reports")),
+    "one night links into it": ({ project }, copy) =>
+      replaceWithLink(join(project, "recordings/night"), join(copy, "recordings/2026-10-23")),
+    "one file links into it": ({ project }, copy) =>
+      replaceWithLink(
+        join(project, "recordings/2026-10-24/b.csv"),
+        join(copy, "recordings/2026-10-24/b.csv"),
+      ),
+    "the project is in it": ({ project }, copy) => {
+      renameSync(project, join(copy, "project"));
+      symlinkSync(join(copy, "project"), project);
+    },
+  };
+  for (const [label, link] of Object.entries(cases)) {
+    for (const name of [copyDated("2019-01-01"), `${copyDated("2019-01-01")}-expired`]) {
+      inTemp((folders) => {
+        // With the new copy, these fill the seven days and four weeks kept.
+        const older = [copyDated("2019-12-20"), ...januaryCopies(2020, 9)];
+        for (const each of older) mkdirSync(join(folders.second, each));
+        const copy = join(folders.second, name);
+        put(copy, RESULTS);
+        link(folders, copy);
+        const before = contents(copy);
+        const result = folders.run();
+        assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+        assert.ok(existsSync(copy), `${label}: ${name} was removed`);
+        assert.deepEqual(contents(copy), before, label);
+        const kept = result.stderr.split("\n").filter((line) => line.includes("not be removed"));
+        assert.equal(kept.length, 1, label);
+        assert.match(
+          kept[0],
+          new RegExp(
+            `^Warning: ${name} could not be removed: re(cording|port)s\\S* is in it, or links into it, ` +
+              "so originals would be deleted\\. Copy them out and use that copy instead$",
+          ),
+        );
+        // Others still expire.
+        assert.ok(!existsSync(join(folders.second, older[1])), label);
+      });
+    }
+  }
+});
+
+test("no copy is removed while it is not known where a link leads", () => {
+  for (const name of ["recordings/night", "reports"]) {
+    inTemp(({ directory, project, second, run }) => {
+      const older = januaryCopies(2020, 8);
+      for (const each of older) mkdirSync(join(second, each));
+      replaceWithLink(join(project, name), join(directory, "gone"));
+      const result = run();
+      assert.equal(result.status, 0);
+      assert.ok(
+        result.stderr.endsWith(
+          `Warning: ${older[0]} could not be removed: ${name} is a link that cannot be followed, ` +
+            "so it may lead there. Mend or delete the link\n",
+        ),
+        result.stderr,
+      );
+      assert.deepEqual(readdirSync(second).slice(0, 8), older);
+    });
+  }
+});
+
+test("an old working folder is not cleared while originals are really in it", () => {
+  inTemp(({ project, second, run }) => {
+    const work = join(second, "noise-monitor-unfinished");
+    put(work, RESULTS);
+    utimesSync(work, 0, 0);
+    replaceWithLink(join(project, "recordings"), join(work, "recordings"));
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      /^Backup failed: noise-monitor-unfinished could not be removed: recordings is in it, or links/,
+    );
+    assert.deepEqual(contents(work), RESULTS);
   });
 });
 
