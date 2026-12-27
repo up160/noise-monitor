@@ -245,16 +245,26 @@ test("only folders with exactly the names this tool gives are ever deleted", () 
     const [first, ...older] = januaryCopies(2020, 9);
     const leftover = `${first}-expired`;
     put(second, { [`${leftover}/recordings/a.csv`]: "" });
-    for (const name of older) mkdirSync(join(second, name));
+    // The last one fills the fourth week kept, so any older copy is removed.
+    for (const name of [...older, copyDated("2019-12-20")]) mkdirSync(join(second, name));
+    const impossible = [
+      copyDated("2019-99-99"),
+      copyDated("2019-02-30"),
+      copyDated("2019-03-05", "24"),
+      "noise-monitor-2019-03-06T99-99-99Z",
+    ];
     const mine = [
+      ...impossible,
+      ...impossible.map((name) => `${name}-expired`),
       "something-expired",
       "noise-monitor-expired",
       "noise-monitor-2020-01-01-expired",
-      `${copyDated("2020-99-99")}-expired`,
       `my ${leftover}`,
       `${leftover} copy`,
       `${leftover}-expired`,
-      leftover.toUpperCase(),
+      // With dates of their own, as a Mac's file system ignores letter case.
+      copyDated("2018-01-01").toUpperCase(),
+      `${copyDated("2018-01-02")}-expired`.toUpperCase(),
       `photos/${leftover}`,
       `photos/${first}`,
     ];
@@ -318,6 +328,25 @@ test("two runs that start at the same moment are refused with a plain message", 
       assert.throws(() => makeCopy(project, second), /^Error: another backup is running/),
     );
     assert.deepEqual(readdirSync(second), [basename(work)]);
+  });
+});
+
+test("a run beaten to clearing an old working folder is refused with a plain message", (t) => {
+  inTemp(({ project, second }) => {
+    const work = join(second, "noise-monitor-unfinished");
+    mkdirSync(work);
+    utimesSync(work, 0, 0);
+    // As if the other run cleared it and began its copy while this one was clearing it.
+    const beaten = () => {
+      put(work, { "copy/recordings/a.csv": "" });
+      throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+    };
+    withMock(t, "rmSync", beaten, () =>
+      assert.throws(() => makeCopy(project, second), /^Error: another backup is running/),
+    );
+    assert.deepEqual(Object.keys(contents(second)), [
+      "noise-monitor-unfinished/copy/recordings/a.csv",
+    ]);
   });
 });
 
