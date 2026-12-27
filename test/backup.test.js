@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs, {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -198,26 +199,154 @@ test("copies dated in the future are left alone, and never push out the new copy
   });
 });
 
-test("an old copy that cannot be removed is a warning, and does not block later backups", (t) => {
+/** Replace one function of node:fs, for backup.js too, while the callback runs. */
+function withMock(t, name, replacement, callback) {
+  const mock = t.mock.method(fs, name, replacement);
+  syncBuiltinESMExports();
+  try {
+    return callback();
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+test("an old copy that cannot be removed is a warning, and later backups try it again", (t) => {
   inTemp(({ project, second }) => {
-    const older = januaryCopies(2020, 7);
-    for (const name of older) mkdirSync(join(second, name));
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 9, 24, 8) });
+    const [oldest, ...older] = januaryCopies(2020, 7);
+    for (const name of [oldest, ...older]) put(second, { [`${name}/recordings/a.csv`]: "" });
     // As if a file in the oldest copy were locked.
     const remove = fs.rmSync;
-    const mock = t.mock.method(fs, "rmSync", (path, options) => {
-      if (`${path} ${readdirSync(path)}`.includes(older[0])) throw new Error("EPERM");
+    const locked = (path, options) => {
+      if (path.includes(oldest)) throw new Error("EPERM");
       remove(path, options);
-    });
-    syncBuiltinESMExports();
-    try {
+    };
+    const made = [];
+    const backUp = () => {
       const { copy, warnings } = makeCopy(project, second);
-      assert.ok(existsSync(copy));
-      assert.deepEqual(warnings, [`${older[0]} could not be removed: EPERM`]);
-      assert.ok(!existsSync(join(second, "noise-monitor-unfinished")));
-    } finally {
-      mock.mock.restore();
-      syncBuiltinESMExports();
+      made.push(basename(copy));
+      t.mock.timers.tick(1000);
+      return warnings;
+    };
+    withMock(t, "rmSync", locked, () => {
+      assert.deepEqual(backUp(), [`${oldest} could not be removed: EPERM`]);
+      // Renamed before it is deleted, so what is left of it never counts as a copy.
+      assert.deepEqual(readdirSync(second).sort(), [`${oldest}-expired`, ...older, ...made]);
+      assert.deepEqual(backUp(), [`${oldest}-expired could not be removed: EPERM`]);
+    });
+    assert.deepEqual(backUp(), []);
+    assert.deepEqual(readdirSync(second).sort(), [...older, made.at(-1)]);
+  });
+});
+
+test("only folders with exactly the names this tool gives are ever deleted", () => {
+  inTemp(({ directory, second, run }) => {
+    const [first, ...older] = januaryCopies(2020, 9);
+    const leftover = `${first}-expired`;
+    put(second, { [`${leftover}/recordings/a.csv`]: "" });
+    // The last one fills the fourth week kept, so any older copy is removed.
+    for (const name of [...older, copyDated("2019-12-20")]) mkdirSync(join(second, name));
+    const impossible = [
+      copyDated("2019-99-99"),
+      copyDated("2019-02-30"),
+      copyDated("2019-03-05", "24"),
+      "noise-monitor-2019-03-06T99-99-99Z",
+    ];
+    const mine = [
+      ...impossible,
+      ...impossible.map((name) => `${name}-expired`),
+      "something-expired",
+      "noise-monitor-expired",
+      "noise-monitor-2020-01-01-expired",
+      `my ${leftover}`,
+      `${leftover} copy`,
+      `${leftover}-expired`,
+      // With dates of their own, as a Mac's file system ignores letter case.
+      copyDated("2018-01-01").toUpperCase(),
+      `${copyDated("2018-01-02")}-expired`.toUpperCase(),
+      `photos/${leftover}`,
+      `photos/${first}`,
+    ];
+    for (const name of mine) put(second, { [`${name}/mine.txt`]: "mine" });
+    // Exact names, but of a file or a link, which this tool never makes.
+    put(second, {
+      [copyDated("2019-01-01")]: "mine",
+      [`${copyDated("2019-01-01")}-expired`]: "mine",
+    });
+    put(directory, { "elsewhere/mine.txt": "mine" });
+    const links = [copyDated("2019-01-02"), `${copyDated("2019-01-02")}-expired`];
+    for (const name of links) symlinkSync(join(directory, "elsewhere"), join(second, name));
+
+    const before = contents(directory);
+    const result = run();
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, "");
+    assert.ok(!existsSync(join(second, leftover)));
+    assert.ok(!existsSync(join(second, older[0])));
+    for (const name of links) assert.ok(lstatSync(join(second, name)).isSymbolicLink());
+    const after = contents(directory);
+    for (const [name, text] of Object.entries(before)) {
+      if (!name.startsWith(join("second", leftover, "recordings"))) assert.equal(after[name], text);
     }
+  });
+});
+
+test("a copy dated 1 January 1970 is removed like any other", () => {
+  inTemp(({ second, run }) => {
+    const [early, late] = [copyDated("1970-01-01", "05"), copyDated("1970-01-01", "06")];
+    for (const name of [early, late]) mkdirSync(join(second, name));
+    const result = run();
+    assert.equal(result.stderr, "");
+    assert.deepEqual(readdirSync(second).sort(), [late, basename(result.stdout.trim())]);
+  });
+});
+
+test("two runs in the same second are refused with a plain message, and the first copy stays", (t) => {
+  inTemp(({ project, second }) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 9, 24, 8) });
+    makeCopy(project, second);
+    const before = contents(second);
+    assert.throws(() => makeCopy(project, second), {
+      message: "noise-monitor-2026-10-24T08-00-00Z was made in this same second. Run it again",
+    });
+    assert.deepEqual(contents(second), before);
+    assert.equal(readdirSync(second).length, 1);
+  });
+});
+
+test("two runs that start at the same moment are refused with a plain message", (t) => {
+  inTemp(({ project, second }) => {
+    const work = join(second, "noise-monitor-unfinished");
+    // As if the other run made its working folder just before this one does.
+    const make = fs.mkdirSync;
+    const beaten = (path, options) => {
+      if (path === work) make(path);
+      return make(path, options);
+    };
+    withMock(t, "mkdirSync", beaten, () =>
+      assert.throws(() => makeCopy(project, second), /^Error: another backup is running/),
+    );
+    assert.deepEqual(readdirSync(second), [basename(work)]);
+  });
+});
+
+test("a run beaten to clearing an old working folder is refused with a plain message", (t) => {
+  inTemp(({ project, second }) => {
+    const work = join(second, "noise-monitor-unfinished");
+    mkdirSync(work);
+    utimesSync(work, 0, 0);
+    // As if the other run cleared it and began its copy while this one was clearing it.
+    const beaten = () => {
+      put(work, { "copy/recordings/a.csv": "" });
+      throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+    };
+    withMock(t, "rmSync", beaten, () =>
+      assert.throws(() => makeCopy(project, second), /^Error: another backup is running/),
+    );
+    assert.deepEqual(Object.keys(contents(second)), [
+      "noise-monitor-unfinished/copy/recordings/a.csv",
+    ]);
   });
 });
 
