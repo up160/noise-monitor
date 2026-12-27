@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch origin *)",
+      "Bash(npm ci *)",
+      "Bash(npm test *)",
+      "Bash(npm run check)",
+      "Bash(npm run -s check)"
+    ]
+  }
+}
