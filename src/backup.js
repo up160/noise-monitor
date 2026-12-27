@@ -15,6 +15,8 @@ import { dirname, join, sep } from "node:path";
 const RESULTS = ["recordings", "reports"];
 const CHECKSUMS = "checksums.json";
 const COPY = /^noise-monitor-(\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\dZ$/;
+/** Added to an expired copy's name before it is deleted, so what is left of it never counts as a copy. */
+const EXPIRED = "-expired";
 const DAYS_KEPT = 7;
 const WEEKS_KEPT = 4;
 /** A backup's working folder. Only one can exist, so it also stops two running at once. */
@@ -26,6 +28,8 @@ const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 /** The day a copy was made, in days since 1 January 1970. NaN if this is not the name of a copy. */
 const dayOf = (name) => Date.parse(COPY.exec(name)?.[1]) / 86400000;
+const isCopy = (name) => !Number.isNaN(dayOf(name));
+const isLeftover = (name) => name.endsWith(EXPIRED) && isCopy(name.slice(0, -EXPIRED.length));
 
 /** The measurements and reports in a project folder or a copy of one. Links inside are not followed. */
 function resultFiles(root, onLink = () => {}) {
@@ -84,16 +88,18 @@ export function expiredCopies(names) {
 
 function startWork(folder) {
   const work = join(folder, UNFINISHED);
-  if (existsSync(work)) {
-    if (Math.abs(Date.now() - statSync(work).mtimeMs) < STALE_HOURS * 3600000) {
-      throw new Error(
-        `another backup is running, or was cut off in the last ${STALE_HOURS} hours. ` +
-          `If none is running, delete ${work}`,
-      );
-    }
-    rmSync(work, { recursive: true });
+  const age = Date.now() - statSync(work, { throwIfNoEntry: false })?.mtimeMs;
+  if (Math.abs(age) >= STALE_HOURS * 3600000) rmSync(work, { recursive: true, force: true });
+  try {
+    mkdirSync(work, { mode: 0o700 });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(
+      `another backup is running, or was cut off in the last ${STALE_HOURS} hours. ` +
+        `If none is running, delete ${work}`,
+      { cause: error },
+    );
   }
-  mkdirSync(work, { mode: 0o700 });
   return work;
 }
 
@@ -119,6 +125,9 @@ export function makeCopy(project, folder, write = writeFileSync) {
   try {
     const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
     const name = `noise-monitor-${stamp}Z`;
+    if (existsSync(join(folder, name))) {
+      throw new Error(`${name} was made in this same second. Run it again`);
+    }
     const unchecked = join(work, name);
     mkdirSync(unchecked, { mode: 0o700 });
     const checksums = copyFiles(project, unchecked, names, write);
@@ -126,7 +135,11 @@ export function makeCopy(project, folder, write = writeFileSync) {
     check(unchecked, readChecksums(unchecked));
     renameSync(unchecked, join(folder, name));
 
-    const copies = readdirSync(folder).filter(dayOf);
+    // Only real folders: this tool never makes a file or a link with these names.
+    const folders = readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    const copies = folders.filter(isCopy);
     const later = copies.filter((each) => each > name).length;
     if (later) {
       warnings.push(
@@ -134,13 +147,14 @@ export function makeCopy(project, folder, write = writeFileSync) {
           "so the clock is or was wrong. They are kept: if their dates are wrong, you can delete them by hand",
       );
     }
-    for (const expired of expiredCopies(copies.filter((each) => each <= name))) {
+    const expired = expiredCopies(copies.filter((each) => each <= name));
+    for (const each of [...folders.filter(isLeftover), ...expired]) {
+      const leftover = isLeftover(each) ? each : each + EXPIRED;
       try {
-        // Renamed first, so that a copy only partly deleted never counts as one.
-        renameSync(join(folder, expired), join(folder, `${expired}-expired`));
-        rmSync(join(folder, `${expired}-expired`), { recursive: true });
+        if (each !== leftover) renameSync(join(folder, each), join(folder, leftover));
+        rmSync(join(folder, leftover), { recursive: true });
       } catch (error) {
-        warnings.push(`${expired} could not be removed: ${error.message}`);
+        warnings.push(`${each} could not be removed: ${error.message}`);
       }
     }
     return { copy: join(folder, name), count: names.length, warnings };

@@ -81,11 +81,12 @@ readings on a Mac.
   existing file, and never let files overlap in time, so R1 can join them.
 - **R7 Calibration.** An optional file gives a level offset in dB for each input device. With one,
   the report can say the levels are calibrated; without one, it keeps saying they are relative.
-- **R8 Second copy.** Once a second folder is named in `config.json`, a command copies the readings and
-  reports, and no other kind of file, to a new dated folder there. A copy gets its dated name only
-  after it is checked. Then all but the newest copy from each of the latest seven days and four weeks
-  are removed. Originals are never changed. A restore command puts a copy into an empty folder. It
-  never overwrites or deletes, and refuses a copy that does not match its list of checksums.
+- **R8 Second copy.** Once a second folder is named in `config.json`, a command copies the readings
+  and reports, and no other kind of file, to a new dated folder there. A copy gets its dated name
+  only after it is checked. Then all but the newest copy from each of the latest seven days and four
+  weeks are removed, and any that an earlier run could not finish removing are tried again. Originals
+  are never changed. A restore command puts a copy into an empty folder. It never overwrites or
+  deletes, and refuses a copy that does not match its list of checksums.
 
 ## Acceptance Criteria
 
